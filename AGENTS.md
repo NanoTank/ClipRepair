@@ -1,14 +1,25 @@
-# Entwicklungsregeln für NanoTank ClipRepair
+# Development rules for NanoTank ClipRepair
 
-- Zuverlässigkeit hat Vorrang vor Funktionsumfang.
-- Bearbeite ausschließlich die ausdrücklich freigegebene Entwicklungsphase. Erweitere den Funktionsumfang nur nach Freigabe und ändere keine Dateien außerhalb dieses Repositorys.
-- Halte Bibliothek und CLI getrennt. Trenne Erkennung und Reparatur strikt.
-- Lasse im Zweifelsfall intakte Frames unverändert. Programmiere keine Kadenzen oder Frameraten fest ein.
-- Committe niemals private Videodateien oder daraus gewonnene Messdaten.
-- Verwende NanoTank <2279938+NanoTank@users.noreply.github.com> als einzige öffentliche Entwickleridentität. Bewahre ursprüngliche Upstream-Urheberangaben und technisch notwendige Dienstidentitäten. Halte private Angaben aus Code, Git-Metadaten, Dokumentation, Protokollen und Artefakten fern.
-- Verwende GPL-3.0-or-later für CLI, statischen und dynamischen Kern, FFmpeg-Anbindung, Quellframe-Analyse, Plugin-Loader, Detection Chain sowie Reparaturplanung und -ausführung. Verwende LGPL-3.0-or-later für die öffentliche Algorithmus-Plugin-API, eigenständige Algorithmus-Plugins, das Plugin-SDK und nur für eigenständige Algorithmen benötigte Hilfsfunktionen.
-- Halte LGPL-Komponenten unabhängig von GPL-Komponenten. Ein Algorithmus-Plugin darf weder gegen den GPL-Kern linken noch GPL-lizenzierten ClipRepair-Code übernehmen. Die Kommunikation erfolgt über die versionierte C-ABI. GPL-konfigurierte FFmpeg-Bibliotheken sind für die GPL-Komponenten zulässig. Prüfe vor Binärveröffentlichungen sämtliche Lizenzabhängigkeiten.
-- Verwende keine automatische GitHub Actions CI. Führe Tests grundsätzlich lokal und gezielt aus. Vermeide unnötige Builds, Testwiederholungen und Benchmarks.
-- Jede Entwicklungsphase benötigt eine ausdrückliche Abnahme. Aktualisiere [docs/STATUS.md](docs/STATUS.md) nach jeder abgeschlossenen Phase.
-- Commits, Pushes, Tags und Releases benötigen jeweils eine ausdrückliche Freigabe. Prüfe vor jedem Commit und Push die wirksame Autoren- und Committer-Identität mit `git var GIT_AUTHOR_IDENT` und `git var GIT_COMMITTER_IDENT`. Brich bei Abweichungen ab. Prüfe vor einem Push die vorgesehenen Inhalte, Metadaten und Refs auf private Angaben.
-- Entferne eindeutig zuordenbare, reproduzierbare und entbehrliche Entwicklungsartefakte nach der letzten Nutzung. Bewahre ausdrücklich angeforderte Abnahmeartefakte bis zur Abnahme auf. Erfasse die belegten Bytes vor und nach der Bereinigung.
+## Project language
+
+- English is the primary and authoritative language throughout the project.
+- Write all project documentation in English, including README files, architecture decisions, roadmaps, status reports, API documentation, and developer guides.
+- Use English for source code comments, identifiers, commit messages, and default CLI output.
+- German translations are optional and belong in separate files, such as `README.de.md`. The English version takes precedence whenever a translation exists.
+- Preserve existing official license texts verbatim.
+- Communication and work requests between the developer and Codex may be in German.
+
+## Development
+
+- Prioritize reliability over feature scope.
+- Work only on the explicitly authorized development phase. Expand the scope only with approval and keep changes within this repository.
+- Keep the library and CLI separate. Strictly separate detection from repair.
+- Preserve intact frames when in doubt. Derive cadences and frame rates from the data.
+- Keep private videos and measurements derived from them out of commits.
+- Use NanoTank <2279938+NanoTank@users.noreply.github.com> as the sole public developer identity. Preserve original upstream attribution and technically necessary service identities. Keep private information out of code, Git metadata, documentation, logs, and artifacts.
+- Use GPL-3.0-or-later for the CLI, static and shared core library, FFmpeg integration, source-frame analysis, plugin loader, Detection Chain, and repair planning and execution. Use LGPL-3.0-or-later for the public algorithm plugin API, standalone algorithm plugins, the plugin SDK, and helpers needed exclusively by standalone algorithms.
+- Keep LGPL components independent of GPL components. Algorithm plugins may neither link against the GPL core nor incorporate GPL-licensed ClipRepair code. They communicate through the versioned C ABI. GPL-enabled FFmpeg libraries are permitted for GPL components. Review all licensing dependencies before publishing binaries.
+- Run targeted tests locally. Avoid automated GitHub Actions CI, unnecessary builds, repeated tests, and benchmarks.
+- Every development phase requires explicit acceptance. Update [docs/STATUS.md](docs/STATUS.md) after each completed phase.
+- Commits, pushes, tags, and releases each require explicit authorization. Before every commit and push, verify the effective author and committer identities with `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT`. Abort if either identity differs from the specified identity. Before pushing, review the intended contents, metadata, and refs for private information.
+- Remove clearly attributable, reproducible, and disposable development artifacts after their last use. Retain explicitly requested acceptance artifacts until acceptance. Record disk usage in bytes before and after cleanup.

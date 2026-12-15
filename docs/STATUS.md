@@ -1,17 +1,17 @@
-# Entwicklungsstand
+# Development status
 
-## P0 – Projektgrundlage
+## P0 – Project foundation
 
-P0 ist umgesetzt, lokal geprüft und ausdrücklich abgenommen.
+P0 was implemented, verified locally, and explicitly accepted.
 
-- Ein lokaler CMake-Release-Build unter Linux x86_64 hat die CLI sowie die statische und die dynamische Bibliothek erzeugt.
-- Die beiden CTest-Smoke-Tests für die Versionsschnittstelle und die CLI waren erfolgreich. Die Bannerfarben, `NO_COLOR` und `--no-color` wurden zusätzlich am Pseudoterminal geprüft.
+- A local CMake Release build on Linux x86_64 produced the CLI and the static and shared libraries.
+- Both CTest smoke tests, covering the version interface and the CLI, passed. Additional checks on a pseudoterminal verified the banner colors, `NO_COLOR`, and `--no-color`.
 
-## P1 – Quellframe-Analyse
+## P1 – Source-frame analysis
 
-P1 ist umgesetzt und fachlich abgenommen. Die manuelle Prüfung mit einem realen Clip bestätigte, dass sich die erwartete Kadenz in den numerischen Messdaten nachvollziehen lässt.
+P1 was implemented and accepted against its technical requirements. A manual check with a real clip confirmed that the numerical measurements reflect the expected cadence.
 
-- Die Analyse decodiert den gewählten Videostream über libavformat 62.3.100, libavcodec 62.11.100, libavutil 60.8.100 und libswscale 9.1.100. Die CLI erstellt eine versionierte JSON-Datei und optional einen CSV-Bericht.
-- Der lokale Release-Build erzeugte CLI und beide Bibliotheksvarianten. Beide P0-Smoke-Tests und der P1-Smoke-Test bestanden. Der synthetische FFV1-Clip prüft fünf Frames, zwei exakte Wiederholungen, definierte Zeitstempel, einen reinen Farbunterschied, eine numerische Luminanzdifferenz und den Schutz der Quelldatei.
-- Die aktuellen Komponenten stehen unter GPL-3.0-or-later. Die künftige öffentliche Algorithmus-Plugin-API, eigenständige Algorithmus-Plugins, das Plugin-SDK und ausschließlich für diese Algorithmen benötigte Hilfsfunktionen sind unter LGPL-3.0-or-later vorgesehen. Die Trennung über die versionierte C-ABI ist in Architektur und Roadmap dokumentiert.
-- Offener Punkt ist die Veröffentlichung von Berichten auf Dateisystemen ohne Hardlink-Unterstützung. Die Lizenzabhängigkeiten bleiben vor einer Binärveröffentlichung zu prüfen.
+- The analysis decodes the selected video stream using libavformat 62.3.100, libavcodec 62.11.100, libavutil 60.8.100, and libswscale 9.1.100. The CLI writes a versioned JSON report and an optional CSV report.
+- The local Release build produced the CLI and both library variants. Both P0 smoke tests and the P1 smoke test passed. The synthetic FFV1 clip exercises five frames, two exact repeats, defined timestamps, a color-only difference, a numerical luma difference, and protection of the source file.
+- The current components use GPL-3.0-or-later. LGPL-3.0-or-later is planned for the future public algorithm plugin API, standalone algorithm plugins, the plugin SDK, and helpers needed exclusively by those algorithms. The architecture and roadmap document the separation through the versioned C ABI.
+- Publishing reports on filesystems without hard-link support remains open. All licensing dependencies still need review before a binary release.

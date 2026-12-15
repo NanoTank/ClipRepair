@@ -1,10 +1,10 @@
 # NanoTank ClipRepair
 
-NanoTank ClipRepair ist eine eigenständige C++20-Bibliothek mit CLI für die Analyse zeitlicher Videofehler. P1 erfasst Quellframes und misst Unterschiede zwischen benachbarten Frames. Diese Messwerte bilden die Grundlage für die spätere Duplikat- und Kadenzerkennung.
+NanoTank ClipRepair is a standalone C++20 library with a CLI for analyzing temporal video defects. P1 records source frames and measures differences between adjacent frames. These measurements provide the basis for later duplicate-frame and cadence detection.
 
-## Lokal bauen und prüfen
+## Build and test locally
 
-Für Linux x86_64 werden ein C++20-Compiler, CMake ab 3.20, ein lokales Buildwerkzeug, `pkg-config` und die FFmpeg-Entwicklungspakete benötigt. CMake prüft die Mindestversionen der Module `libavformat`, `libavcodec`, `libavutil` und `libswscale`. Das Programm `ffmpeg` dient im optional registrierten P1-Smoke-Test ausschließlich zur Erzeugung des synthetischen Testclips.
+Linux x86_64 requires a C++20 compiler, CMake 3.20 or later, a local build tool, `pkg-config`, and the FFmpeg development packages. CMake checks the minimum versions of `libavformat`, `libavcodec`, `libavutil`, and `libswscale`. The optional P1 smoke test uses the `ffmpeg` executable solely to generate the synthetic test clip.
 
 ```sh
 cmake -S . -B build/p1 -DCMAKE_BUILD_TYPE=Release
@@ -12,7 +12,7 @@ cmake --build build/p1 --parallel
 ctest --test-dir build/p1 --output-on-failure
 ```
 
-Der Build erzeugt `build/p1/cliprepair`, `build/p1/libcliprepair.a` und `build/p1/libcliprepair.so`. Im eigenen CMake-Projekt lassen sich die Ziele `cliprepair_static` und `cliprepair_shared` verwenden. Die öffentlichen Header `<cliprepair/version.hpp>` und `<cliprepair/analysis.hpp>` stellen Versionsabfrage, Analyse und Berichterstellung bereit.
+The build produces `build/p1/cliprepair`, `build/p1/libcliprepair.a`, and `build/p1/libcliprepair.so`. Other CMake projects can use the `cliprepair_static` and `cliprepair_shared` targets. The public headers `<cliprepair/version.hpp>` and `<cliprepair/analysis.hpp>` provide access to version information, analysis, and report generation.
 
 ## CLI
 
@@ -24,27 +24,27 @@ build/p1/cliprepair analyse INPUT
 build/p1/cliprepair analyse INPUT --report REPORT.json --csv FRAMES.csv --analysis-width 640 --quiet
 ```
 
-Ein Aufruf ohne Argumente zeigt die Hilfe. `--no-banner` blendet den Schriftzug aus. `--no-color` und ein nichtleerer Wert für `NO_COLOR` deaktivieren ANSI-Farben. Bei umgeleiteter Ausgabe bleiben Farben aus. Fehlerhafte Argumente liefern Exitcode 2.
+Running the CLI without arguments displays help. `--no-banner` hides the banner. `--no-color` and a nonempty `NO_COLOR` value disable ANSI colors. Redirecting output also disables colors. Invalid arguments produce exit code 2.
 
-Die Analyse arbeitet auf einer lokalen Quelldatei und verwendet den von FFmpeg bevorzugten Videostream. `--analysis-width` begrenzt die Breite des Luminanzbilds bei beibehaltenem Pixelraster-Seitenverhältnis. Die Standardbreite beträgt 640 Pixel. Kleinere Frames werden in Originalgröße gemessen. Mit `--quiet` entfallen die laufenden CLI-Statusmeldungen und die Zusammenfassung. Berichte werden in neue Dateien geschrieben. Das Ausgabedateisystem muss Hardlinks für die Veröffentlichung fertig geschriebener Berichte unterstützen. Vorhandene Dateien einschließlich der Quelle werden vor Überschreiben geschützt.
+Analysis reads a local source file and uses the video stream preferred by FFmpeg. `--analysis-width` limits the width of the luma image while preserving the aspect ratio of the pixel raster. The default width is 640 pixels. Analysis measures smaller frames at their original size. `--quiet` suppresses CLI progress messages and the summary. ClipRepair writes reports to new files. The output filesystem must support hard links so ClipRepair can publish completed reports. Existing files, including the source, are protected from being overwritten.
 
-### Berichtsformat
+### Report format
 
-Der JSON-Bericht mit `schema_version` 1 enthält Programmversion, Analyseparameter, Quellinformationen, Zusammenfassung und einzelne Framemesswerte. Die CSV-Datei enthält dieselben Framemessfelder in Tabellenform. Beide Formate referenzieren denselben ausgewählten Videostream und verwenden nullbasierte Indizes in Darstellungsreihenfolge. `pts` bezeichnet den vom Decoder gelieferten PTS. `best_effort_timestamp` wird separat im selben Stream-Zeitraster gespeichert. Die Sekundenwerte verwenden zuerst den Best-Effort-Timestamp und ersatzweise den PTS. Die Zeitposition bleibt auf den Zeitursprung des Streams bezogen. Fehlende Werte erscheinen als `null` in JSON und als leeres Feld in CSV. Abweichende PTS und Best-Effort-Werte sowie nicht streng aufsteigende Zeitpositionen werden gesondert markiert.
+The JSON report with `schema_version` 1 contains the program version, analysis parameters, source information, a summary, and individual frame measurements. The CSV file contains the same frame measurement fields in tabular form. Both formats refer to the same selected video stream and use zero-based frame indices in presentation order. `pts` is the presentation timestamp supplied by the decoder. The report stores `best_effort_timestamp` separately in the same stream time base. Time in seconds uses the best-effort timestamp when available and falls back to the PTS. Time positions are relative to the stream's time origin. Missing values appear as `null` in JSON and as empty fields in CSV. The reports flag disagreements between the PTS and best-effort timestamp, as well as time positions that fail to increase strictly.
 
-Die Prüfsumme ist eine vorzeichenlose CRC-32 über die aktiven Bilddaten. Ein Luminanzunterschied von null kann auch bei unterschiedlichen Farbkanälen auftreten. Bei geändertem Pixellayout ist der Luminanzvergleich zum Vorgänger nicht verfügbar. CFR- und VFR-Angaben sind Hinweise auf Basis der beobachteten Intervalle. Die Berichte enthalten keinen Quelldateipfad. Private Aufnahmen und daraus erzeugte Berichte gehören nicht ins Repository.
+The checksum is an unsigned CRC-32 of the active image data. A luma difference of zero can occur even when color channels differ. A change in pixel layout makes the luma comparison with the previous frame unavailable. CFR and VFR indications are based on observed frame intervals. Reports omit the source file path. Keep private recordings and reports derived from them out of the repository.
 
-## Dokumentation und Lizenz
+## Documentation and licensing
 
-- [Architektur](docs/ARCHITECTURE.md)
-- [Entwicklungsphasen](docs/ROADMAP.md)
-- [Entwicklungsstand](docs/STATUS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Development roadmap](docs/ROADMAP.md)
+- [Development status](docs/STATUS.md)
 
-| Lizenz | Komponenten |
+| License | Components |
 | --- | --- |
-| [GPL-3.0-or-later](COPYING) | CLI, statische und dynamische Kernbibliothek, FFmpeg-Anbindung, gemeinsame Quellframe-Analyse. Künftig gehören auch Plugin-Loader, Detection Chain sowie Reparaturplanung und -ausführung dazu. |
-| [LGPL-3.0-or-later](LICENSE) | Künftige öffentliche Algorithmus-Plugin-API, eigenständige Algorithmus-Plugins, Plugin-SDK und ausschließlich von eigenständigen Algorithmen benötigte gemeinsame Hilfsfunktionen. |
+| [GPL-3.0-or-later](COPYING) | CLI, static and shared core library, FFmpeg integration, and shared source-frame analysis. Future components include the plugin loader, Detection Chain, and repair planning and execution. |
+| [LGPL-3.0-or-later](LICENSE) | Future public algorithm plugin API, standalone algorithm plugins, plugin SDK, and shared helpers needed exclusively by standalone algorithms. |
 
-LGPL-Komponenten bleiben unabhängig von den GPL-Komponenten verwendbar. Algorithmus-Plugins kommunizieren über die versionierte C-ABI. Sie dürfen weder gegen die GPL-Kernbibliothek linken noch GPL-lizenzierten ClipRepair-Code übernehmen. Die Urheberangabe steht in [COPYRIGHT](COPYRIGHT).
+LGPL components remain usable independently of the GPL components. Algorithm plugins communicate through the versioned C ABI. They may neither link against the GPL core library nor incorporate GPL-licensed ClipRepair code. See [COPYRIGHT](COPYRIGHT) for attribution.
 
-GPL-konfigurierte FFmpeg-Bibliotheken sind für die GPL-Komponenten zulässig. Die Prüfung sämtlicher Lizenzabhängigkeiten bleibt vor jeder Binärveröffentlichung erforderlich. [FFmpeg-Lizenzhinweise](https://ffmpeg.org/legal.html)
+GPL-enabled FFmpeg libraries are permitted for GPL components. Review all licensing dependencies before each binary release. [FFmpeg licensing information](https://ffmpeg.org/legal.html)
