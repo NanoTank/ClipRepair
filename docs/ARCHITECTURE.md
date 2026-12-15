@@ -16,6 +16,21 @@ Der Linux-Loader erkennt Plugins automatisch im vorgesehenen Verzeichnis. Zusät
 
 Jedes Plugin liefert eine eindeutige Algorithmus-ID, einen Anzeigenamen, seine Algorithmusversion, die Plugin-API-Version, Urheber, Beschreibung, Standardpriorität und unterstützte Konfigurationsparameter. Eigene Algorithmen erhalten eindeutige NanoTank-Namen. Kadenzlängen, Phasen und Frameraten werden aus den Daten ermittelt.
 
+### Erweiterbarer Data Provider
+
+Die öffentliche C-ABI stellt Analysedaten über einen erweiterbaren, typisierten Data Provider mit stabilen, dokumentierten Datenschlüsseln und versionierten Datenschnittstellen bereit. Neue Messwerte, Eingabeparameter und Datenkategorien ergänzen den Data Provider ohne inkompatible Änderung der ABI. Jedes Plugin deklariert erforderliche und optionale Daten sowie die jeweils unterstützten Versionen. Der Data Provider unterscheidet eindeutig zwischen fehlenden Daten zu einem bekannten Schlüssel, unbekannten Schlüsseln und ungültigen Daten. Vollständige Messwertarrays und zusammenhängende Bereiche sind effizient als Block zugänglich. Die ABI legt ihre Lebensdauer und den Speicherbesitz fest. Algorithmusspezifische Parameter lassen sich unabhängig vom ABI-Layout ergänzen.
+
+Der Data Provider berücksichtigt folgende Datenkategorien.
+
+- Containerinformationen sowie Codec- und Streaminformationen
+- Farbraum, Farbbereich, Farbtiefe, Chromasubsampling und HDR-Metadaten
+- Framerate, Zeitbasis und Zeitstempel
+- Framebezogene Eigenschaften
+- Numerische Messwerte und Messwertarrays
+- Optionale künftige Bilddaten und Zusatzinformationen
+
+ClipRepair-Version, Plugin-ABI-Version, Algorithmusversion und Messwertversionen werden getrennt geführt. Ein dokumentierter Datenschlüssel behält für eine veröffentlichte Version Typ, Einheit und Semantik. Änderungen an dieser Definition brauchen eine eigene Version. Der Host priorisiert die Abwärtskompatibilität und bewahrt die dokumentierte Semantik bestehender Schnittstellen und Messwerte. Die öffentliche ABI verwendet keine FFmpeg-internen Datentypen. Die LGPL-Plugin-API bleibt vollständig unabhängig von der GPL-Kernbibliothek. Die konkrete Schnittstellendefinition erfolgt vor der Implementierung von P2.
+
 ## Detection Chain und Berichte ab P2
 
 Die Detection Chain arbeitet als konfigurierbare Chain of Responsibility ausschließlich über die Plugin-Schnittstelle. Alle unabhängigen Plugins erhalten dieselbe Quellframe-Analyse. Reihenfolge, Aktivierung, Parameter und Konfidenzschwellen sind konfigurierbar. Einzelne Plugins sind gezielt ausführbar. Ein Vergleichsmodus führt sämtliche Algorithmen aus.
@@ -23,6 +38,8 @@ Die Detection Chain arbeitet als konfigurierbare Chain of Responsibility ausschl
 Ein Algorithmusergebnis enthält Status, Konfidenzwert, erkannte Kadenzabschnitte, konkrete Duplikatkandidaten, Abdeckung des Clips sowie Unsicherheiten und Widersprüche. Die Chain endet erst bei erforderlicher Konfidenz, vollständiger Abdeckung und ohne relevante Widersprüche. Bei unzureichenden oder nur teilweise brauchbaren Ergebnissen wird der nächste Algorithmus berücksichtigt. Unsichere Befunde können ohne Entscheidung bleiben. Alle ausgeführten Algorithmen und ihre Ergebnisse werden protokolliert. Der erfolgreiche Algorithmus wird namentlich ausgegeben und mit ID, Name und Version im Analysebericht festgehalten.
 
 Die maschinenlesbaren Berichte speichern Kadenzen, Phasen, Kadenzwechsel, Duplikatindizes, Konfidenzwerte, Algorithmusinformationen und Quellidentifikation. Eine abgeschlossene Analyse soll später ohne erneutes Decodieren für Reparaturen nutzbar sein.
+
+Ein allgemeines Befundmodell unterstützt eindeutige Fehlertypen, betroffene Framebereiche, Konfidenzwerte und optionale typisierte Zusatzinformationen. Weitere Fehlertypen und Zusatzinformationen sind ohne inkompatible Erweiterung der Plugin-ABI möglich. Der Bericht speichert auch Befunde mit Fehlertypen, für die ClipRepair noch keine Reparatur unterstützt.
 
 ## FFmpeg-Befehlsgenerator ab P2
 
