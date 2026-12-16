@@ -15,3 +15,7 @@ P1 was implemented and accepted against its technical requirements. A manual che
 - The local Release build produced the CLI and both library variants. Both P0 smoke tests and the P1 smoke test passed. The synthetic FFV1 clip exercises five frames, two exact repeats, defined timestamps, a color-only difference, a numerical luma difference, and protection of the source file.
 - The current components use GPL-3.0-or-later. LGPL-3.0-or-later is planned for the future public algorithm plugin API, standalone algorithm plugins, the plugin SDK, and helpers needed exclusively by those algorithms. The architecture and roadmap document the separation through the versioned C ABI.
 - Publishing reports on filesystems without hard-link support remains open. All licensing dependencies still need review before a binary release.
+
+## P2 — Requirements update (2026-12-16)
+
+The roadmap and architecture define the revised P2 requirements and V1/V2 scope. This is a documentation-only change; P0 and P1 acceptance remains unchanged. P2 implementation, validation, and acceptance remain pending. Subsequent phase assignments are open. No new algorithm, repair executor, or CLI option is claimed to be implemented by this update.

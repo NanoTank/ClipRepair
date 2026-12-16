@@ -16,6 +16,8 @@ The build produces `build/p1/cliprepair`, `build/p1/libcliprepair.a`, and `build
 
 ## CLI
 
+The commands below describe the current P1 implementation. The planned V1 interface uses `analyze`, problem groups, value-driven output modes, persisted analysis results, full-file SHA-256 validation, and an explicitly approved repair plan. See the architecture and roadmap for future requirements; these are not yet implemented.
+
 ```sh
 build/p1/cliprepair --help
 build/p1/cliprepair --about
