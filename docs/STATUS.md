@@ -23,3 +23,7 @@ The roadmap and architecture define the revised P2 requirements and V1/V2 scope.
 ## Additional P2/V1 requirements (2026-12-16)
 
 Adaptive sequence discovery, globally predictable rational cadence models, and repair-output validation are documented in the architecture and roadmap. Experimental standalone work outside the repository is not an implemented or accepted P2 feature. Exact sampling policies, thresholds, supported rational model families, and performance targets require further validation. No subsequent phase is assigned by this update.
+
+## Experimental repair planner and reference validation (2026-12-16)
+
+Standalone A01/A05 and Repair Planner experiments are recorded in [Repair Planner experiment](REPAIR_PLANNER_EXPERIMENT.md). The reference-aligned video-only test succeeded; the planner reproduced the validated selection as a review-required alternative. This is not a production implementation or P2 acceptance. Source identity, timing, audio, approval and automatic resolution of ambiguity remain open.
