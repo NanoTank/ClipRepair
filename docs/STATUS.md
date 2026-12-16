@@ -19,3 +19,7 @@ P1 was implemented and accepted against its technical requirements. A manual che
 ## P2 — Requirements update (2026-12-16)
 
 The roadmap and architecture define the revised P2 requirements and V1/V2 scope. This is a documentation-only change; P0 and P1 acceptance remains unchanged. P2 implementation, validation, and acceptance remain pending. Subsequent phase assignments are open. No new algorithm, repair executor, or CLI option is claimed to be implemented by this update.
+
+## Additional P2/V1 requirements (2026-12-16)
+
+Adaptive sequence discovery, globally predictable rational cadence models, and repair-output validation are documented in the architecture and roadmap. Experimental standalone work outside the repository is not an implemented or accepted P2 feature. Exact sampling policies, thresholds, supported rational model families, and performance targets require further validation. No subsequent phase is assigned by this update.
