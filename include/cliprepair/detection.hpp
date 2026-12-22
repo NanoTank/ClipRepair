@@ -15,6 +15,7 @@
 namespace cliprepair {
 
 inline constexpr std::size_t maximum_frames = 524289;
+inline constexpr std::array supported_problem_groups{std::string_view{"duplicate-frames"}};
 
 struct FrameSignature {
     std::array<std::uint64_t, 4> valid{}, positive{};

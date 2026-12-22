@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <locale>
 #include <ostream>
+#include <sstream>
 #include <stdexcept>
 
 #include <openssl/evp.h>
@@ -257,6 +259,13 @@ public:
     }
 
     bool null(unsigned id) const { return id == missing || raw(id) == "null"; }
+    bool present(unsigned id) const { return id != missing; }
+
+    std::pair<size_t, size_t> location(unsigned id) const
+    {
+        require(present(id), "Missing JSON field.");
+        return {tokens[id].begin, tokens[id].end};
+    }
 
     std::string string(unsigned id)
     {
@@ -371,11 +380,72 @@ void verify_plan(Json& j, DetectionResult& r)
     require(corrections == p.corrections.size(), "Saved corrections are incomplete.");
 }
 
+constexpr size_t maximum_saved_analysis = 256 * 1024 * 1024;
+constexpr size_t maximum_conflict_decisions = 4096;
+constexpr auto manual_field = "manual_conflict_resolution";
+
+struct DecisionLocation {
+    size_t begin, end;
+    bool present;
+};
+
+std::string_view action_name(ConflictAction action)
+{
+    switch (action) {
+    case ConflictAction::keep: return "keep";
+    case ConflictAction::remove: return "remove";
+    case ConflictAction::unresolved: return "unresolved";
+    }
+    throw std::runtime_error("Unsupported manual conflict action.");
 }
 
-SavedAnalysis read_analysis(SourceFile& file)
+ConflictAction parse_action(const std::string& action)
 {
-    const auto raw = read_bound_file(file, 256 * 1024 * 1024);
+    for (auto candidate : {ConflictAction::keep, ConflictAction::remove, ConflictAction::unresolved})
+        if (action == action_name(candidate))
+            return candidate;
+    throw std::runtime_error("Unsupported manual conflict action.");
+}
+
+void verify_decision(const DetectionResult& evidence, const ConflictDecision& decision)
+{
+    require(decision.problem_group == "duplicate-frames" && decision.problem_group == evidence.settings.group,
+            "Manual conflict decision does not belong to the saved problem group.");
+    require(decision.frame_index > 0 && std::ranges::binary_search(evidence.plan.unresolved, decision.frame_index),
+            "Manual decisions are limited to unresolved frames in the original algorithm plan.");
+    action_name(decision.action);
+    require(decision.note.size() <= 1024, "Manual conflict note exceeds the supported size.");
+}
+
+void apply_decisions(SavedAnalysis& saved)
+{
+    auto plan = saved.evidence.plan;
+    std::map<std::uint32_t, ConflictAction> active;
+    for (const auto& decision : saved.decisions) {
+        if (decision.action == ConflictAction::unresolved) {
+            require(active.erase(decision.frame_index) == 1, "Cannot reset a conflict without a manual decision.");
+        } else {
+            active[decision.frame_index] = decision.action;
+        }
+    }
+    const auto drop = [&](auto index) {
+        const auto found = active.find(index);
+        return found != active.end() && found->second == ConflictAction::remove;
+    };
+    for (const auto& [index, action] : active)
+        if (action == ConflictAction::remove)
+            plan.remove.push_back(index);
+    std::ranges::sort(plan.remove);
+    std::erase_if(plan.keep, drop);
+    std::erase_if(plan.unresolved, [&](auto index) { return active.contains(index); });
+    require(complete_partition(plan, saved.evidence.frames.size()), "The manual plan does not contain a complete frame partition.");
+    plan.endpoint_compatible = plan.input_rate && plan.output_rate &&
+        compatible_duration(saved.evidence.frames.size(), *plan.input_rate, plan.keep.size(), *plan.output_rate);
+    saved.reviewed = std::move(plan);
+}
+
+SavedAnalysis read_analysis_bytes(std::string_view raw, DecisionLocation* location = nullptr)
+{
     Json j(raw);
     const auto at = [&](std::string_view key) { return j.field(0, key); };
     require(j.string(at("schema")) == "cliprepair.duplicate-frames-analysis", "Unsupported saved analysis schema.");
@@ -488,11 +558,113 @@ SavedAnalysis read_analysis(SourceFile& file)
     validate_detection(r);
     r.plan = make_repair_plan(r);
     verify_plan(j, r);
-    require(r.plan.cfr && complete_partition(r.plan, count), "Saved repair requires verified CFR and complete coverage.");
-    if (!r.plan.unresolved.empty())
-        throw std::runtime_error("Saved repair has " + std::to_string(r.plan.unresolved.size()) +
-                                 " unresolved frame conflicts. Inspect plan.unresolved_conflicts.");
+    require(complete_partition(r.plan, count), "Saved repair requires verified CFR and complete coverage.");
+    const auto plan = at("plan");
+    const auto manual = j.field(plan, manual_field, true);
+    if (j.present(manual)) {
+        require(j.number<unsigned>(j.field(manual, "version")) == 1, "Unsupported manual conflict resolution version.");
+        j.array(j.field(manual, "decisions"), maximum_conflict_decisions, [&](auto entry) {
+            const auto note = j.field(entry, "note", true);
+            ConflictDecision decision{j.string(j.field(entry, "problem_group")),
+                j.number<std::uint32_t>(j.field(entry, "frame_index")), parse_action(j.string(j.field(entry, "action"))),
+                j.present(note) ? j.string(note) : std::string{}};
+            verify_decision(r, decision);
+            saved.decisions.push_back(std::move(decision));
+        });
+        require(!saved.decisions.empty(), "Manual conflict decision history is empty.");
+        apply_decisions(saved);
+        if (location) {
+            const auto [begin, end] = j.location(manual);
+            *location = {begin, end, true};
+        }
+    } else if (location) {
+        const auto closing_brace = j.location(plan).second - 1;
+        *location = {closing_brace, closing_brace, false};
+    }
     return saved;
+}
+
+}
+
+SavedAnalysis read_analysis(SourceFile& file)
+{
+    return read_analysis_bytes(read_bound_file(file, maximum_saved_analysis));
+}
+
+std::string selection_blocker(const RepairPlan& plan)
+{
+    if (!plan.cfr)
+        return "Saved repair requires verified CFR and complete coverage.";
+    if (!plan.unresolved.empty())
+        return "Saved repair has " + std::to_string(plan.unresolved.size()) +
+            " unresolved frame conflicts. Inspect plan.unresolved_conflicts.";
+    return {};
+}
+
+bool valid_terminal_trim(const RepairPlan& plan)
+{
+    const auto& padding = plan.terminal_alternative;
+    return !padding.empty() && padding.front() > 0 && padding.size() < plan.keep.size() &&
+        std::equal(padding.rbegin(), padding.rend(), plan.keep.rbegin());
+}
+
+void write_conflict_decisions(std::ostream& out, const std::vector<ConflictDecision>& decisions)
+{
+    out << "{\"version\":1,\"decisions\":[";
+    bool first = true;
+    for (const auto& decision : decisions) {
+        if (!first) out << ',';
+        first = false;
+        out << "{\"problem_group\":";
+        quote(out, decision.problem_group);
+        out << ",\"frame_index\":" << decision.frame_index << ",\"action\":";
+        quote(out, action_name(decision.action));
+        out << ",\"note\":";
+        quote(out, decision.note);
+        out << '}';
+    }
+    out << "]}";
+}
+
+}
+
+namespace cliprepair {
+
+ConflictPlanReview inspect_conflict_plan(const std::filesystem::path& path)
+{
+    using namespace repair_detail;
+    SourceFile file(path);
+    auto saved = read_analysis(file);
+    file.verify_stable();
+    const auto& plan = saved.selection();
+    const bool trim_ok = valid_terminal_trim(plan) && plan.input_rate && plan.output_rate &&
+        compatible_duration(saved.evidence.frames.size(), *plan.input_rate,
+                            plan.keep.size() - plan.terminal_alternative.size(), *plan.output_rate);
+    return {std::move(saved.decisions), plan.keep, plan.remove, plan.unresolved,
+            plan.endpoint_compatible, trim_ok, selection_blocker(plan)};
+}
+
+std::string record_conflict_decision(const std::filesystem::path& path, const ConflictDecision& decision)
+{
+    using namespace repair_detail;
+    SourceFile file(path);
+    auto raw = read_bound_file(file, maximum_saved_analysis);
+    DecisionLocation location{};
+    auto saved = read_analysis_bytes(raw, &location);
+    verify_decision(saved.evidence, decision);
+    require(saved.decisions.size() < maximum_conflict_decisions, "Manual conflict decision history exceeds the supported size.");
+    saved.decisions.push_back(decision);
+    apply_decisions(saved);
+
+    std::ostringstream manual;
+    manual.imbue(std::locale::classic());
+    if (!location.present)
+        manual << ",\"" << manual_field << "\":";
+    write_conflict_decisions(manual, saved.decisions);
+    raw.replace(location.begin, location.end - location.begin, manual.str());
+    require(raw.size() <= maximum_saved_analysis, "Saved file exceeds the supported size.");
+    file.verify_stable();
+    return raw;
 }
 
 }

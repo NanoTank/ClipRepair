@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ClipRepair
+GenericName=Video Cadence Repair
+GenericName[de]=Videokadenz-Reparatur
+Comment=Analyze and repair duplicate-frame cadence
+Comment[de]=Kadenz doppelter Frames analysieren und korrigieren
+Exec=cliprepair-gui %f
+Icon=org.nanotank.ClipRepair
+Terminal=false
+Categories=AudioVideo;Video;
+MimeType=video/mp4;video/quicktime;video/x-matroska;video/x-msvideo;

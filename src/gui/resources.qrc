@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/cliprepair">
+    <file alias="icon.png">org.nanotank.ClipRepair.png</file>
+  </qresource>
+</RCC>

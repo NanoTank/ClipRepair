@@ -1,7 +1,7 @@
 NanoTank ClipRepair
 Copyright (C) 2026 NanoTank
 
-GPL-3.0-or-later applies to the CLI, static and shared core library, FFmpeg
+GPL-3.0-or-later applies to the CLI, desktop frontend, static and shared core library, FFmpeg
 integration, source-frame analysis, and their build and test sources. It also
 applies to the plugin loader, Detection Chain, repair planner, command export,
 saved-plan execution, and output audit. See COPYING for the GNU General Public License version 3.
@@ -11,3 +11,7 @@ plugins, plugin SDK, and utilities used exclusively by standalone algorithms. Se
 
 LGPL components must be usable independently of the GPL ClipRepair components.
 Algorithm plugins communicate through the versioned C ABI.
+
+The optional desktop frontend dynamically links the system Qt 6 Core, Gui,
+Widgets, and Concurrent libraries. The local installation uses the Qt build
+and license notices supplied by the distribution.

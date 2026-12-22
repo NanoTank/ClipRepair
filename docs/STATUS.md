@@ -1,5 +1,25 @@
 # Development status
 
+## 1.1.0 — Functionally accepted
+
+The project owner functionally accepted ClipRepair 1.1.0 on 2026-12-23.
+The accepted desktop frontend provides source metadata, asynchronous
+analysis, exact-index frame inspection with cached loop playback, manual
+conflict decisions, approval-bound repair, both transfer modes, and
+independent output validation. The dock layout is locked by default. English
+and German are available. See the [release notes](RELEASE_NOTES_1.1.0.md)
+and the [desktop guide](GUI.md).
+
+All seven regression groups passed in the Linux x86_64 Release build.
+The six CLI and core groups also passed in the CLI-only build. The
+offscreen GUI test group uses synthetic fixtures covering direct manual
+conflict decisions with optional notes, reset, persistence, approval invalidation, metadata,
+timing, report persistence, stable preview geometry, timeline scrubbing,
+fixed-range playback, blocked and approved repairs, transfer,
+cancellation, no-clobber publication, and layout recovery. The installed GUI
+launched in the local desktop session. The installed plugin discovery and
+preview checks also passed from an unrelated working directory.
+
 ## 1.0.0 — Functionally accepted
 
 On 2026-12-22, the project owner accepted ClipRepair 1.0.0 after successful

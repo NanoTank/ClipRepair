@@ -1,21 +1,21 @@
 # NanoTank ClipRepair
 
-NanoTank ClipRepair 1.0.0 is a standalone C++20 library and CLI for analyzing and repairing clip-wide duplicate-frame cadences. It provides source-frame measurements, plugin-based detection, reviewable frame-selection plans, standalone FFmpeg command export, and approved saved-plan repair, audit, and transfer.
+NanoTank ClipRepair 1.1.0 analyzes and repairs clip-wide duplicate-frame cadences. It provides a C++20 library, a CLI, and a Qt 6 desktop frontend for frame inspection, conflict review, and repair. Both frontends use the same detection, saved-plan repair, transfer, and audit engine.
 
 ## Install on Linux x86_64
 
-The release archive was built and tested on Ubuntu 26.04 x86_64. It uses the system C and C++ runtimes, FFmpeg 8 libraries (`libavformat.so.62`, `libavcodec.so.62`, `libavutil.so.60`, `libswscale.so.9`), and OpenSSL 3 (`libcrypto.so.3`). Install the `ffmpeg` package for the runtime libraries and `/usr/bin/ffmpeg`, which the repair command uses for encoding. H.264 repair requires an FFmpeg build with `libx264`. Build from source on systems with a different library ABI.
+The release archive was built and tested on Ubuntu 26.04 x86_64. It uses the system C and C++ runtimes, FFmpeg 8 libraries (`libavformat.so.62`, `libavcodec.so.62`, `libavutil.so.60`, `libswscale.so.9`), and OpenSSL 3 (`libcrypto.so.3`). Install the `ffmpeg` package for the runtime libraries and `/usr/bin/ffmpeg`, which the repair command uses for encoding. H.264 repair requires FFmpeg with `libx264`. The desktop executable uses the system Qt 6.10 Widgets runtime and platform plugin. On Ubuntu or Kubuntu 26.04, install `libqt6widgets6` for the Widgets runtime, `libqt6waylandclient6` for the Wayland platform plugin, and `qt6-translations-l10n` for translated standard Qt dialogs. The Widgets dependency `libqt6gui6` includes the X11 and offscreen platform plugins. Build from source on systems with a different library ABI.
 
-Download the Linux archive and `SHA256SUMS` from the [1.0.0 release](https://github.com/NanoTank/ClipRepair/releases/tag/v1.0.0). Run the following in the download directory to install into a new directory without elevated privileges.
+Download the Linux archive and `SHA256SUMS` from the [1.1.0 release](https://github.com/NanoTank/ClipRepair/releases/tag/v1.1.0). Run the following in the download directory to install into a new directory without elevated privileges.
 
 ```sh
 sha256sum --ignore-missing --check SHA256SUMS &&
-  mkdir cliprepair-1.0.0 &&
-  tar -xzf cliprepair-1.0.0-linux-x86_64.tar.gz -C cliprepair-1.0.0 --strip-components=1
-./cliprepair-1.0.0/bin/cliprepair --version
+  mkdir cliprepair-1.1.0 &&
+  tar -xzf cliprepair-1.1.0-linux-x86_64.tar.gz -C cliprepair-1.1.0 --strip-components=1
+./cliprepair-1.1.0/bin/cliprepair-gui
 ```
 
-Keep `bin/plugins/algorithms` beside the executable when moving the installation. The archive also includes the static and shared core libraries, public C++ headers, the independent C plugin header, and the license texts. The `cliprepair-1.0.0-source.tar.gz` release asset contains the corresponding ClipRepair source and build scripts.
+For CLI use, run `./cliprepair-1.1.0/bin/cliprepair --version`. Keep the extracted directory together when moving it so the executables can find the algorithm modules and the desktop translation. The archive includes the static and shared core libraries, public headers, and license texts. The `cliprepair-1.1.0-source.tar.gz` release asset contains the corresponding ClipRepair source and build scripts.
 
 ## Build and test locally
 
@@ -29,6 +29,20 @@ cmake --install build/release --prefix "$PWD/build/install"
 ```
 
 The build produces `cliprepair`, `libcliprepair.a`, `libcliprepair.so`, and the separately built modules in `plugins/algorithms`. Projects that build ClipRepair as a CMake subdirectory can use the `cliprepair_static` and `cliprepair_shared` targets. Link installed static consumers with the FFmpeg libraries, OpenSSL Crypto, and the platform thread and dynamic-loader libraries. The public headers include `<cliprepair/analysis.hpp>`, `<cliprepair/detection.hpp>`, `<cliprepair/repair.hpp>`, and the LGPL `<cliprepair/plugin.h>` for independent algorithm modules. Build the binary archive from the Release configuration with `cpack --config build/release/CPackConfig.cmake -B build/packages`.
+
+### Build the 1.1.0 desktop frontend
+
+On Kubuntu, install `qt6-base-dev` and `qt6-l10n-tools` in addition to the CLI build dependencies. Install `qt6-translations-l10n` for translated native Qt dialogs. The default `CLIPREPAIR_BUILD_GUI=OFF` builds without Qt.
+
+```sh
+cmake -S . -B build/gui -DCMAKE_BUILD_TYPE=Release -DCLIPREPAIR_BUILD_GUI=ON
+cmake --build build/gui --parallel
+ctest --test-dir build/gui --output-on-failure
+cmake --install build/gui --prefix "$PWD/build/cliprepair-1.1.0"
+./build/cliprepair-1.1.0/bin/cliprepair-gui
+```
+
+The [desktop guide](docs/GUI.md) covers media inspection, plan review, transfer, layout, and local installation.
 
 ## CLI
 
@@ -86,16 +100,18 @@ The checksum is an unsigned CRC-32 of the active image data. A luma difference o
 ## Documentation and licensing
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Desktop GUI](docs/GUI.md)
 - [Algorithm plugin ABI](docs/PLUGIN_ABI.md)
 - [Development roadmap](docs/ROADMAP.md)
 - [Development status](docs/STATUS.md)
-- [Release notes](docs/RELEASE_NOTES_1.0.0.md)
+- [1.1.0 release notes](docs/RELEASE_NOTES_1.1.0.md)
+- [1.0.0 release notes](docs/RELEASE_NOTES_1.0.0.md)
 
 | License | Components |
 | --- | --- |
-| [GPL-3.0-or-later](COPYING) | CLI, static and shared core library, FFmpeg integration, shared source-frame analysis, plugin loader, Detection Chain, repair planning, command export, repair execution, and output audit. |
+| [GPL-3.0-or-later](COPYING) | CLI, desktop frontend, static and shared core library, FFmpeg integration, shared source-frame analysis, plugin loader, Detection Chain, repair planning, command export, repair execution, and output audit. |
 | [LGPL-3.0-or-later](LICENSE) | Public algorithm plugin API, standalone algorithm plugins, plugin SDK, and shared helpers needed exclusively by standalone algorithms. |
 
 LGPL components remain usable independently of the GPL components. Algorithm plugins communicate through the versioned C ABI. They may neither link against the GPL core library nor incorporate GPL-licensed ClipRepair code. See [COPYRIGHT](COPYRIGHT) for attribution.
 
-The release archive ships ClipRepair binaries and dynamically uses distribution-provided FFmpeg libraries, OpenSSL Crypto, and system runtimes. The algorithm modules depend on the C and C++ runtimes through their own compilation and communicate with the core through C ABI version 1. [FFmpeg licensing information](https://ffmpeg.org/legal.html) · [OpenSSL license](https://openssl-library.org/source/license/index.html)
+The release archive ships ClipRepair binaries and uses distribution-provided FFmpeg, OpenSSL Crypto, Qt, and system runtimes. The algorithm modules use the system runtimes and communicate with the core through C ABI version 1. [FFmpeg licensing information](https://ffmpeg.org/legal.html) · [OpenSSL license](https://openssl-library.org/source/license/index.html) · [Qt open-source licensing](https://www.qt.io/development/open-source-lgpl-obligations)

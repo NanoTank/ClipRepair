@@ -35,7 +35,7 @@ The ClipRepair version, plugin ABI version, algorithm version, and measurement v
 
 ClipRepair is invoked to investigate explicitly selected problems, not to scan for every possible defect. The host maintains an extensible registry of problem groups and selects only relevant plugins. V1 supports `duplicate-frames`; possible later groups include upscaling, compression, encoding optimization, and missing frames. A plugin may belong to multiple groups. When selected groups share a computation, reuse compatible results rather than executing the same work twice. No unrelated problem group may be activated implicitly. Individual algorithms and a comparison mode remain available for development within the requested scope.
 
-Each plugin declares stable group IDs, capabilities, required and optional data and versions, parameter defaults, thread-safety/reentrancy and statefulness, and required temporal context. Plugins remain independently deployable; grouping and scheduling must not require changes to existing plugins when another plugin is added. A future GUI can discover problem groups and expose them as independent checkboxes. No GUI is required for V1.
+Each plugin declares stable group IDs, capabilities, required and optional data and versions, parameter defaults, thread-safety/reentrancy and statefulness, and required temporal context. Plugins remain independently deployable; grouping and scheduling must not require changes to existing plugins when another plugin is added. The desktop frontend exposes the core's supported problem groups through explicit selections.
 
 The Detection Chain evolves into a hybrid scheduler: independent algorithms may run concurrently on identical source-frame sequences; dependent algorithms execute only after their inputs are available. Decode source frames once per analysis and share read-only frames, measurements, and cached features through the data provider. Use a bounded worker pool and account for decoder and plugin-internal threads. Select sensible automatic concurrency and support explicit limits. Respect plugin state and temporal order; do not assume that one algorithm must occupy one fixed CPU core. Bound memory and avoid unnecessary frame copies or repeated decoding. Prefer cheap analyses and invoke costly methods only when needed. Measure decode-only and end-to-end throughput, preparation costs, individual plugin runtimes, and memory use. Establish performance targets from benchmarks rather than inventing a fixed throughput threshold.
 
@@ -63,7 +63,7 @@ Every repair-capable report records the full-file SHA-256 digest (algorithm and 
 
 ## CLI and repair planning
 
-Use American English for new CLI terminology (`analyze`). Every optional parameter has a documented, sensible default; required positional input files have no artificial default. Prefer value-driven options instead of separate flags per output format. Defaults and validation belong to the library/parameter registry so CLI, plugins, and a future GUI share semantics. Preserve scriptable, non-interactive operation and keep machine-readable output free of terminal decoration. Effective settings must be inspectable.
+Use American English for new CLI terminology (`analyze`). Every optional parameter has a documented, sensible default; required positional input files have no artificial default. Prefer value-driven options instead of separate flags per output format. Defaults and validation belong to the library/parameter registry so the CLI, plugins, and desktop frontend share semantics. Preserve scriptable, non-interactive operation and keep machine-readable output free of terminal decoration. Effective settings must be inspectable.
 
 Proposed syntax (interface examples, not claims about the existing P1 executable):
 
@@ -114,3 +114,47 @@ original recipe and separately verified derivative identity and decoded
 timeline. Versioned assisted signatures and an explicit timeline-only
 declaration provide distinct verification levels. See [the V1 workflow](REPAIR.md)
 for the current profiles and limits.
+
+## Desktop frontend
+
+The optional Qt 6 Widgets target links the ClipRepair core without adding Qt
+dependencies to the CLI, core, or algorithm modules. The main window keeps
+the selected source, saved analysis snapshot, derivative, output settings,
+prepared binding, approval, and audit distinct. It keeps analysis JSON and
+bindings in a private local session directory until the user saves them.
+The CLI and desktop use the same atomic no-clobber report publisher. The
+desktop loads an exact-byte snapshot and checks repair prerequisites with
+the core's saved-analysis reader. The saved source identity is checked
+again when preparing, executing, and independently validating.
+
+A single bounded worker runs media probing, detection, preview, report I/O,
+preparation, execution, and audit. Processing callbacks enqueue typed
+progress on the UI thread. Source and bound inputs remain fixed during a job.
+Cancellation uses worker checkpoints in analysis, preparation, preview, and
+independent validation. The guarded executor retains control of the FFmpeg
+child and staged candidate through completion. Preview frames and color
+conversion are display-only and have no input to the repair decision.
+
+Metadata probing uses the same pinned local I/O and best video stream as
+analysis. The preview uses a bounded cache and can seek with a trusted
+timestamp index derived from a sequential scan of the same SHA-256-bound
+bytes. After a seek it checks consecutive decoded timestamps against exact
+ordinals, and it falls back to counting from frame zero if that mapping
+cannot be established. Imported JSON timestamps are diagnostic until the
+core has verified the target. For a transfer the preview uses the verified
+derivative. The saved plan selection remains a backend output.
+
+Manual conflict decisions are a versioned, ordered history in the saved
+plan, separate from the reconstructed algorithm selection. Records are
+keyed by problem group and source-frame index. The engine validates the
+group and membership in the original unresolved set, then derives a new
+complete frame partition. A reset restores an unresolved decision. New
+problem groups must define their own decision eligibility and validation.
+The original cadence and rational output rate remain fixed. The effective
+partition, duration, and manual history participate in the existing
+binding and output audit, including review-required status for manual choices.
+
+Layout settings are versioned with stable object names. Native docks persist
+their proportions and visibility. The default locked layout keeps source and
+problem groups on the left and analysis, frames, and log on the right.
+Layout and preferences are stored separately from media and analysis data.

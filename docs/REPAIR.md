@@ -41,15 +41,27 @@ audit data are local and may contain private metadata.
 
 The default variant is `conservative`. `--variant trim-terminal` selects
 the saved padding alternative if it removes a valid suffix of retained
-frames within the endpoint tolerance. A correction, possible terminal
-padding, or another review-required finding requires a nonempty
-`--review-note`. A near-tied ratio also requires `--confirm-rate N/D`
+frames within the endpoint tolerance. `--review-note` is optional, including
+for review-required findings. A near-tied ratio still requires `--confirm-rate N/D`
 matching the proposed output rate. A near-tied phase requires
 `--confirm-phase INDEX` matching the proposed phase. Choosing a different
-cadence or selection requires a new analysis with sufficient evidence.
+cadence requires a new analysis with sufficient evidence.
 Unresolved frame conflicts and unsupported global hypotheses block execution
-regardless of approval or justification. This preserves frames when the
-available differences could represent genuine motion or a color change.
+regardless of approval or justification. The desktop frontend can record a
+reviewed keep or remove decision on an individual original unresolved frame.
+The saved plan retains the original measurements and algorithm selection.
+Its separate, versioned `plan.manual_conflict_resolution` history records
+the problem group, zero-based frame index, decision, and any optional review note. A
+reset is a new history entry and leaves the frame unresolved again.
+
+The engine reconstructs the original plan, validates every manual decision
+against the original conflict set, and checks the effective partition and
+duration at the original proposed rational rate. Preparation, execution,
+and independent audit still use the same source identity, timeline, stream,
+and output checks. Any history change requires a new binding and approval,
+even if the effective frame indices are identical. A saved plan from the
+desktop can be used via `--analysis-file`. Its manual history is part of the
+binding, and an output with manual decisions requires visual review.
 
 ## Encoding, timing and audio
 

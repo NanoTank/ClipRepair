@@ -32,18 +32,26 @@ plans can be transferred to frame-aligned edits, with limited visual
 verification in assisted mode and operator-declared alignment in timeline-only
 mode. Both require output review. Future implementation phases remain open.
 
-## Version 2.0.0 — Spatial quality and encoding optimization
+## Version 1.1.0 — Desktop GUI
 
-- Detect likely artificial upscaling and estimate effective detail resolution, distinguishing coded resolution from inferred source resolution. Report uncertainty rather than claiming exact historical resolution.
-- Assess existing compression artifacts and recommend a suitable target resolution and encoding settings that preserve visible information.
-- Use representative test encodes and perceptual comparisons where appropriate; estimate savings and recommend no change when further encoding is not beneficial.
-- Expose independent, opt-in problem groups. Combine compatible selected repairs into one encoding pass where possible, without applying unselected optimizations.
+Functionally accepted on 2026-12-23. See the [1.1.0 release notes](RELEASE_NOTES_1.1.0.md).
+
+- Provide an optional Qt 6 Widgets frontend for Linux x86_64 with English and German translations and a configurable, locked-by-default dock layout.
+- Expose source metadata, duplicate-frame analysis, report persistence, frame inspection, approval-bound repair, technical audit, and both saved-plan transfer workflows. Use the same library and safety checks as the CLI.
+- Record manual decisions for individual unresolved frame conflicts. Preserve the algorithm plan and revalidate the effective selection before requesting new approval.
+- Provide a Linux x86_64 installation with the desktop frontend, CLI, core libraries, and algorithm modules. The [desktop guide](GUI.md) covers installation and operation.
+
+## Version 2.0.0 — Spatial quality diagnosis
+
+- Detect likely artificial upscaling and estimate effective detail resolution. Distinguish coded resolution, inferred source resolution, and uncertainty.
+- Diagnose likely display or sample aspect ratio issues and assess existing compression artifacts as independent, opt-in problem groups.
+- Keep automated quality-first perceptual compression optimization as an uncommitted V3/V4 candidate. [Tracking issue](https://github.com/NanoTank/ClipRepair/issues/1)
 
 ## Future development — unversioned, no fixed priority
 
 - Detection and automatic segmentation of changing cadence; distinct repair strategies per segment.
 - Missing-frame detection and possible reconstruction, complex and irregular temporal defects.
-- Optional acceleration, additional detectors, and integration with other applications, including a possible GUI.
+- Optional acceleration, additional detectors, and integration with other applications.
 
 These items are not committed to P3, Version 2, Version 3, or any other release. Audio defect analysis and repair are not currently planned; keep the architecture open without implementing them. Preserve Shotcut's existing cadence detection.
 

@@ -57,7 +57,7 @@ void help()
                  "  --quality 0–51                         H.264 CRF, zero for lossless (default 0)\n"
                  "  --threads auto|1–64                    CPU thread budget (default auto)\n"
                  "  --variant conservative|trim-terminal   Select the saved variant (default conservative)\n"
-                 "  --review-note TEXT                     Justification for a reviewed selection (default empty)\n"
+                 "  --review-note TEXT                     Optional note for the repair plan (default empty)\n"
                  "  --confirm-rate N/D                     Confirm the proposed ambiguous rate (default none)\n"
                  "  --confirm-phase INDEX                  Confirm the proposed ambiguous phase (default none)\n"
                  "  --source-policy exact|transfer         Choose the source trust policy (default exact)\n"
@@ -186,7 +186,7 @@ int interactive(Options options)
         if (action == "export") {
             command(preparation);
         } else if (action == "modify") {
-            std::cout << "Choose conservative or trim-terminal, then give your review justification on the next line.\n"
+            std::cout << "Choose conservative or trim-terminal, then enter an optional review note or a blank line.\n"
                       << std::flush;
             std::string variant, justification;
             if (!std::getline(std::cin, variant) || !std::getline(std::cin, justification))

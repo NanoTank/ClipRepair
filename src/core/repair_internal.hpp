@@ -26,9 +26,17 @@ Digest digest(std::span<const std::uint8_t>);
 struct SavedAnalysis {
     std::string digest;
     DetectionResult evidence;
+    std::vector<ConflictDecision> decisions;
+    std::optional<RepairPlan> reviewed;
+
+    const RepairPlan& selection() const { return reviewed ? *reviewed : evidence.plan; }
+    size_t resolved_conflicts() const { return evidence.plan.unresolved.size() - selection().unresolved.size(); }
 };
 
 SavedAnalysis read_analysis(SourceFile&);
+std::string selection_blocker(const RepairPlan&);
+bool valid_terminal_trim(const RepairPlan&);
+void write_conflict_decisions(std::ostream&, const std::vector<ConflictDecision>&);
 std::string read_bound_file(SourceFile&, size_t maximum);
 
 struct AudioPacket {
@@ -98,6 +106,6 @@ struct Execution {
 
 RepairAudit audit(const Media&, const Media&, const Execution&, const RepairRequest&,
                   std::string_view original_sha256, std::string_view target_sha256,
-                  std::string_view approval_sha256, std::string_view output_sha256);
+                  std::string_view approval_sha256, std::string_view output_sha256, size_t manual_conflicts);
 
 }

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 cmake_minimum_required(VERSION 3.20)
-project(ClipRepair VERSION 1.0.0 LANGUAGES CXX)
+project(ClipRepair VERSION 1.1.0 LANGUAGES CXX)
 
 set(CLIPREPAIR_VERSION "${PROJECT_VERSION}")
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -17,6 +17,7 @@ pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
 add_library(cliprepair_core OBJECT
     src/core/version.cpp
     src/core/analysis.cpp
+    src/core/media.cpp
     src/core/frame_measurements.cpp
     src/core/report.cpp
     src/core/source_file.cpp
@@ -117,6 +118,11 @@ if(BUILD_TESTING)
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/repair.py"
                 "$<TARGET_FILE:cliprepair>" "${FFMPEG_EXECUTABLE}" "${FFPROBE_EXECUTABLE}")
     endif()
+endif()
+
+option(CLIPREPAIR_BUILD_GUI "Build the Qt 6 desktop frontend" OFF)
+if(CLIPREPAIR_BUILD_GUI)
+    add_subdirectory(src/gui)
 endif()
 
 string(TOLOWER "${CMAKE_SYSTEM_NAME}" CLIPREPAIR_PACKAGE_SYSTEM)

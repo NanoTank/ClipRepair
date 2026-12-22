@@ -246,6 +246,18 @@ def main():
             assert detected["plan"]["keep_indices"] == expected_keep, name
             if exact_mp4_rate:
                 assert detected["cadence"]["exact_ratio_ambiguous"] and detected["plan"]["review_required"]
+                report_path = scratch / "ambiguous-cadence.json"
+                report_path.write_text(json.dumps(detected))
+                repair = [CLI, "repair", path, "--analysis-file", str(report_path),
+                          "--destination", str(scratch / "ambiguous-repair.mp4"), "--encoder", "h264", "--output", "json"]
+                failed(*repair, contains="matching rate confirmation")
+                proposed = detected["plan"]["output_rate"]
+                repair += ["--confirm-rate", f"{proposed['numerator']}/{proposed['denominator']}"]
+                if detected["cadence"]["phase_ambiguous"]:
+                    failed(*repair, contains="phase requires explicit confirmation")
+                    repair += ["--confirm-phase", str(detected["cadence"]["model"]["phase"])]
+                binding = json.loads(run(*repair))
+                assert binding["review_note"] == ""
 
         compressed = str(scratch / "compressed.mkv")
         generate(compressed, 360, compression="45")

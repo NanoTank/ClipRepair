@@ -204,19 +204,6 @@ AnalysisResult decode_video(const std::filesystem::path& input, AnalysisOptions 
         throw std::runtime_error("The video stream has no valid time base.");
     }
 
-    const std::unique_ptr<AVCodecContext, DecoderDeleter> decoder(avcodec_alloc_context3(codec));
-    const std::unique_ptr<AVPacket, PacketDeleter> packet(av_packet_alloc());
-    const FramePtr frame(av_frame_alloc());
-    if (!decoder || !packet || !frame) {
-        throw std::bad_alloc();
-    }
-    check(avcodec_parameters_to_context(decoder.get(), stream.codecpar), "Cannot initialize video decoder");
-    decoder->thread_count = hooks.threads;
-    if (hooks.io)
-        decoder->max_pixels = 8192LL * 8192;
-    decoder->pkt_timebase = stream.time_base;
-    check(avcodec_open2(decoder.get(), codec, nullptr), "Cannot open video decoder");
-
     AnalysisResult result;
     result.options = options;
     auto& source = result.source;
@@ -240,14 +227,32 @@ AnalysisResult decode_video(const std::filesystem::path& input, AnalysisOptions 
 
     if (hooks.stream)
         hooks.stream(*format, source);
+    if (hooks.probe_only)
+        return result;
+
+    const std::unique_ptr<AVCodecContext, DecoderDeleter> decoder(avcodec_alloc_context3(codec));
+    const std::unique_ptr<AVPacket, PacketDeleter> packet(av_packet_alloc());
+    const FramePtr frame(av_frame_alloc());
+    if (!decoder || !packet || !frame)
+        throw std::bad_alloc();
+    check(avcodec_parameters_to_context(decoder.get(), stream.codecpar), "Cannot initialize video decoder");
+    decoder->thread_count = hooks.threads;
+    if (hooks.io)
+        decoder->max_pixels = 8192LL * 8192;
+    decoder->pkt_timebase = stream.time_base;
+    check(avcodec_open2(decoder.get(), codec, nullptr), "Cannot open video decoder");
+    if (hooks.seek_pts && av_seek_frame(format.get(), stream_index, *hooks.seek_pts, AVSEEK_FLAG_BACKWARD) < 0)
+        throw VideoSeekError{};
 
     Timeline timeline;
     ImageMeasurements images(options.analysis_width);
+    std::uint64_t frame_index = 0;
+    bool stopped = false;
     const auto receive_frames = [&] {
         int received;
         while ((received = avcodec_receive_frame(decoder.get(), frame.get())) >= 0) {
             FrameMeasurements measurements;
-            measurements.index = result.frames.size();
+            measurements.index = frame_index++;
             measurements.decode_warning = (frame->flags & AV_FRAME_FLAG_CORRUPT) || frame->decode_error_flags;
             if (measurements.index == 0) {
                 set_image_format(source, frame->width, frame->height, frame->format);
@@ -258,10 +263,15 @@ AnalysisResult decode_video(const std::filesystem::path& input, AnalysisOptions 
             if (hooks.frame)
                 hooks.frame(*frame, measurements);
             result.identical_pairs += measurements.pixel_identical.value_or(false);
-            result.frames.push_back(measurements);
+            if (hooks.collect_frames)
+                result.frames.push_back(measurements);
             av_frame_unref(frame.get());
             if (progress) {
-                progress(source, result.frames.size(), timeline.elapsed(source));
+                progress(source, frame_index, timeline.elapsed(source));
+            }
+            if (hooks.stop && hooks.stop()) {
+                stopped = true;
+                return AVERROR_EOF;
             }
         }
         if (received != AVERROR(EAGAIN) && received != AVERROR_EOF) {
@@ -276,6 +286,8 @@ AnalysisResult decode_video(const std::filesystem::path& input, AnalysisOptions 
         if (packet->stream_index == stream_index) {
             check(avcodec_send_packet(decoder.get(), packet.get()), "Cannot submit video packet");
             receive_frames();
+            if (stopped)
+                return result;
         }
         av_packet_unref(packet.get());
     }
@@ -286,7 +298,8 @@ AnalysisResult decode_video(const std::filesystem::path& input, AnalysisOptions 
     if (receive_frames() != AVERROR_EOF) {
         throw std::runtime_error("Video decoder did not finish draining.");
     }
-    timeline.finish(result);
+    if (hooks.collect_frames)
+        timeline.finish(result);
     result.elapsed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return result;
 }

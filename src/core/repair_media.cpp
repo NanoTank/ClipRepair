@@ -365,7 +365,7 @@ double luma_ssim(const std::array<std::uint8_t, 128>& a, const std::array<std::u
 
 RepairAudit audit(const Media& source, const Media& output, const Execution& execution,
                   const RepairRequest& request, std::string_view original_sha256, std::string_view target_sha256,
-                  std::string_view approval_sha256, std::string_view output_sha256)
+                  std::string_view approval_sha256, std::string_view output_sha256, size_t manual_conflicts)
 {
     require(output.frames.size() == execution.keep.size() && source.hashes.size() == output.hashes.size() &&
             output.hashes.size() == execution.keep.size(), "Output count or frame hash coverage mismatch.");
@@ -446,12 +446,14 @@ RepairAudit audit(const Media& source, const Media& output, const Execution& exe
     }
 
     const bool review = !lossless || output.residual_supported || !output.residual_informative ||
-        request.policy == SourcePolicy::transfer;
+        request.policy == SourcePolicy::transfer || manual_conflicts != 0;
     std::ostringstream result;
     result.imbue(std::locale::classic());
     result << std::boolalpha << std::setprecision(12);
     result << "{\"schema\":\"cliprepair.repair-audit/1\",\"status\":";
     quote(result, review ? "review-required" : "technical-checks-passed");
+    if (manual_conflicts)
+        result << ",\"manually_resolved_conflicts\":" << manual_conflicts;
     result << ",\"exact_frame_mapping\":" << exact << ",\"output_frames\":" << output.frames.size()
            << ",\"output_rate\":{\"numerator\":" << execution.rate.numerator
            << ",\"denominator\":" << execution.rate.denominator << "},\"audio_streams\":" << output.audio.size()

@@ -144,7 +144,7 @@ DetectionResult analyze_video(const std::filesystem::path& input, DetectionOptio
 {
     if (!options.raster_width || options.raster_width > 8192 || options.threads > 64)
         throw std::invalid_argument("Raster width must be 1–8192 and the thread limit must be 0–64.");
-    if (options.group != "duplicate-frames")
+    if (std::ranges::find(supported_problem_groups, options.group) == supported_problem_groups.end())
         throw std::invalid_argument("The supported problem group is duplicate-frames.");
     DetectionResult result;
     result.settings = std::move(options);

@@ -84,32 +84,30 @@ bool same_inode(int a, int b)
 
 Execution recipe(const RepairRequest& request, const SavedAnalysis& analysis)
 {
-    const auto& p = analysis.evidence.plan;
+    const auto& p = analysis.selection();
     const auto& cadence = *analysis.evidence.cadence;
+    if (const auto blocker = selection_blocker(p); !blocker.empty())
+        throw std::runtime_error(blocker);
     require(p.input_rate && p.output_rate && p.unresolved.empty() && p.cfr,
             "The analysis does not contain a transferable, conflict-free recipe.");
     require(cadence.score >= .70 && cadence.margin >= (cadence.rational_search ? .10 : .12),
             "Saved cadence evidence is insufficient.");
     if (cadence.ratio_ambiguous)
-        require(request.confirmed_rate && equal_rate(*request.confirmed_rate, *p.output_rate) &&
-                !request.review_note.empty(), "The proposed ambiguous ratio requires an explicit matching rate and review note.");
+        require(request.confirmed_rate && equal_rate(*request.confirmed_rate, *p.output_rate),
+                "The proposed ambiguous ratio requires an explicit matching rate confirmation.");
     if (cadence.phase_ambiguous)
-        require(request.confirmed_phase && *request.confirmed_phase == cadence.model.phase &&
-                !request.review_note.empty(), "The proposed ambiguous phase requires explicit confirmation and a review note.");
+        require(request.confirmed_phase && *request.confirmed_phase == cadence.model.phase,
+                "The proposed ambiguous phase requires explicit confirmation.");
     if (request.confirmed_rate)
         require(equal_rate(*request.confirmed_rate, *p.output_rate), "The confirmed rate disagrees with the saved recipe.");
     if (request.confirmed_phase)
         require(*request.confirmed_phase == cadence.model.phase, "The confirmed phase disagrees with the saved recipe.");
-    if (p.review_required || request.variant == PlanVariant::trim_terminal)
-        require(request.review_note.find_first_not_of(" \t\r\n") != std::string::npos,
-                "This recipe requires a review note before approval.");
     Execution result;
     result.keep = p.keep;
     result.rate = *p.output_rate;
     if (request.variant == PlanVariant::trim_terminal) {
         const auto& padding = p.terminal_alternative;
-        require(!padding.empty() && padding.front() > 0 && padding.size() < result.keep.size() &&
-                std::equal(padding.rbegin(), padding.rend(), result.keep.rbegin()),
+        require(valid_terminal_trim(p),
                 "No valid terminal-only trim was proposed by the planner.");
         result.keep.resize(result.keep.size() - padding.size());
     }
@@ -192,6 +190,10 @@ std::string create_binding(const RepairRequest& r, const SavedAnalysis& a, const
     };
     field("analysis_sha256", a.digest);
     field("recipe_sha256", recipe_digest(e));
+    if (!a.decisions.empty()) {
+        out << ",\"manual_conflict_resolution\":";
+        write_conflict_decisions(out, a.decisions);
+    }
     field("original_sha256", a.evidence.sha256);
     field("target_sha256", target_sha);
     field("target_timeline_sha256", timeline_digest(m));
@@ -261,7 +263,9 @@ std::string summary(const SavedAnalysis& a, const Media& m, const Execution& e, 
         << "Variant " << (r.variant == PlanVariant::conservative ? "conservative" : "trim-terminal")
         << ". " << m.audio.size() << " copied audio streams. Correspondence " << name(c.status) << ".\n";
     for (const auto& reason : a.evidence.plan.reasons)
-        out << "Review " << reason << '\n';
+        out << (a.decisions.empty() ? "Review " : "Original planner finding: ") << reason << '\n';
+    if (const auto count = a.resolved_conflicts())
+        out << count << " original frame conflicts have explicit manual decisions. Review the decision history.\n";
     if (r.policy == SourcePolicy::transfer) {
         out << "The original selection also removes edited slots and may change animated overlays.\n";
         if (r.transfer == TransferCheck::assisted)
@@ -515,7 +519,7 @@ RepairAudit check_output(Prepared& p, const RepairRequest& r, SourceFile& output
     hash.finish();
     Phase checks(phases, "Validation / frame, audio and timing checks");
     const auto result = audit(p.target, media, p.execution, r, p.analysis.evidence.sha256, p.target_sha,
-                              approval, output_sha);
+                              approval, output_sha, p.analysis.resolved_conflicts());
     p.stable();
     checks.finish();
     return result;
@@ -569,17 +573,47 @@ RepairAudit run(const RepairRequest& r, const fs::path& binding_path, std::strin
     return result;
 }
 
-}
-
-RepairPreparation prepare_repair(const RepairRequest& r, const ProcessingProgress& phases)
+RepairPreparation describe_preparation(const Prepared& p, const RepairRequest& r)
 {
-    require_new(destination_path(r));
-    Prepared p(r, false, phases);
     RepairPreparation result;
     result.binding_json = p.json;
     result.approval_sha256 = sha256(p.json);
     result.summary = summary(p.analysis, p.target, p.execution, r, p.match, p.target_sha);
     result.command_preview = arguments(p, r, "<selection.filter>", "<private-candidate>" + suffix(r.encoder));
+    return result;
+}
+
+}
+
+void check_repair_analysis(const std::filesystem::path& analysis)
+{
+    SourceFile file(analysis);
+    const auto saved = repair_detail::read_analysis(file);
+    if (const auto blocker = repair_detail::selection_blocker(saved.selection()); !blocker.empty())
+        throw std::runtime_error(blocker);
+    file.verify_stable();
+}
+
+RepairPreparation prepare_repair(const RepairRequest& r, const ProcessingProgress& phases)
+{
+    require_new(destination_path(r));
+    return describe_preparation(Prepared(r, false, phases), r);
+}
+
+RepairReview prepare_repair_review(const RepairRequest& r, const ProcessingProgress& phases)
+{
+    require_new(destination_path(r));
+    const Prepared p(r, false, phases);
+    RepairReview result;
+    result.preparation = describe_preparation(p, r);
+    const double video_start = double(p.execution.start) / p.execution.clock;
+    for (const auto& audio : p.target.audio) {
+        const double audio_start = double(audio.packets.front().pts) * audio.time_base.numerator / audio.time_base.denominator;
+        result.audio_offsets.push_back({audio.index, audio_start - video_start});
+    }
+    result.target_pts.reserve(p.target.frames.size());
+    for (const auto& frame : p.target.frames)
+        result.target_pts.push_back(frame.pts);
     return result;
 }
 
