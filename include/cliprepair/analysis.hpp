@@ -20,6 +20,7 @@ struct Rational {
 
 struct AnalysisOptions {
     int analysis_width = 640;
+    unsigned threads = 0;
 };
 
 struct VideoSource {

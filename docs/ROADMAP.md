@@ -6,13 +6,14 @@ Development phases (P0, P1, P2, ...) are implementation and acceptance checkpoin
 | --- | --- | --- |
 | P0 | Project foundation | Accepted |
 | P1 | Source-frame analysis using FFmpeg/libav | Accepted |
-| P2 | Plugin architecture and adaptive duplicate-frame/global cadence detection | Next; requirements defined, implementation not authorized by this document |
+| P2 | Plugin architecture and adaptive duplicate-frame/global cadence detection | Accepted |
 
 P3 and all subsequent phase assignments remain open. No release date or minimum number of algorithms is prescribed.
 
 ## Version 1.0.0 — Duplicate-frame analysis and repair
 
-Deliver a small, reliable, useful release before expanding feature scope.
+Functionally accepted on 2026-12-22. The release scope is listed in the
+[1.0.0 release notes](RELEASE_NOTES_1.0.0.md).
 
 - Identify exact and perceptually equivalent repeated frames, including differences caused by compression, and distinguish them from meaningful motion whenever possible.
 - Detect a single clip-wide cadence, including period and phase, from the data; do not assume a particular cadence or conversion ratio. Support practical constant-cadence cases resulting from incorrect encoding or frame-rate conversion, including VFR-to-CFR conversions where evidence supports a safe repair.
@@ -26,7 +27,10 @@ Deliver a small, reliable, useful release before expanding feature scope.
 - Preserve resolution, color properties, audio streams, subtitles, chapters, and metadata wherever technically possible when they are not selected for repair; disclose unavoidable changes. Audio repair is not planned.
 - Keep processing local and provide a practical CLI. Measure end-to-end throughput and decode-only throughput; aim to approach decoding speed without sacrificing reliability. Validate on synthetic positive and negative cases and real material. Do not equate exact-match measurements with a validated detector.
 
-Release acceptance is based on useful, reproducible real-world results, safe repairs, performance, and documented limitations, not the number of plugins. The remaining implementation phases will be assigned after P2 acceptance.
+The accepted release deliberately refuses unresolved frame conflicts. Saved
+plans can be transferred to frame-aligned edits, with limited visual
+verification in assisted mode and operator-declared alignment in timeline-only
+mode. Both require output review. Future implementation phases remain open.
 
 ## Version 2.0.0 — Spatial quality and encoding optimization
 
@@ -45,8 +49,8 @@ These items are not committed to P3, Version 2, Version 3, or any other release.
 
 ## P2 and continuing architectural requirements
 
-[Architecture](ARCHITECTURE.md) defines the binding cross-cutting requirements: independently deployable C++20 plugins, versioned C ABI, LGPL/GPL separation, typed shared data provider, problem groups, parallel scheduling, evidence fusion, global cadence validation, extensible findings, value-driven CLI options, and reusable analysis results. Define the concrete ABI before implementing P2. Keep P2 implementation scope separate from later release functionality.
+[Architecture](ARCHITECTURE.md) defines the binding cross-cutting requirements for independently deployable C++20 plugins, versioned C ABI, LGPL/GPL separation, typed shared data provision, problem groups, parallel scheduling, evidence fusion, global cadence validation, extensible findings, value-driven CLI options, and reusable analysis results. The [ABI guide](PLUGIN_ABI.md) documents the implemented P2 contract.
 
-Retain the existing P2 requirement to generate safe sample and full-clip FFmpeg commands (20-second middle sample by default, audio omitted from the sample by default, lossless FFV1/MKV default, full-clip audio copied where possible). Detailed acceptance requirements are in the architecture document. Interactive execution and complete report import are V1 requirements, with phase allocation to be decided after P2.
+P2 provides safe sample and full-clip FFmpeg commands (20-second middle sample by default, sample audio omitted, lossless FFV1/MKV, compatible full-clip audio copied). See the [CLI guide](DUPLICATE_FRAMES.md) for the actual export constraints.
 
 A future change should support safe publication of report files on filesystems without hard-link support while protecting existing files from being overwritten.

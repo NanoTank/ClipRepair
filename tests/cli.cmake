@@ -32,8 +32,10 @@ set(banner [=[
 string(CONFIGURE "${banner}" banner @ONLY)
 set(help [=[
 Usage: cliprepair [--help | --about | --version] [--no-color] [--no-banner]
+       cliprepair analyze INPUT [OPTION VALUE] ...
+       cliprepair repair INPUT --analysis-file PATH --destination PATH [OPTION VALUE] ...
        cliprepair analyse INPUT [--report REPORT.json] [--csv FRAMES.csv]
-                          [--analysis-width PIXELS] [--quiet]
+                          [--analysis-width PIXELS] [--threads auto|N] [--quiet]
 
   --help       Show this help
   --about      Show copyright and license information

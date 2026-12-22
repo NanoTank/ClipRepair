@@ -3,7 +3,9 @@
 
 #include <cliprepair/analysis.hpp>
 
+#include "decode.hpp"
 #include "frame_measurements.hpp"
+#include "processing.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -159,23 +161,34 @@ private:
 
 } // namespace
 
-AnalysisResult analyse_video(const std::filesystem::path& input, AnalysisOptions options,
-                            const AnalysisProgress& progress)
+AnalysisResult decode_video(const std::filesystem::path& input, AnalysisOptions options,
+                            const AnalysisProgress& progress, const DecodeHooks& hooks)
 {
     const auto started = std::chrono::steady_clock::now();
     if (options.analysis_width < 1) {
         throw std::invalid_argument("Analysis width must be a positive integer.");
     }
-    if (!std::filesystem::is_regular_file(input)) {
+    if (!hooks.io && !std::filesystem::is_regular_file(input)) {
         throw std::runtime_error("Input must be an existing local video file.");
     }
 
     AVFormatContext* input_context = nullptr;
     AVDictionary* format_options = nullptr;
-    const auto url = "file:" + std::filesystem::absolute(input).string();
+    const auto url = hooks.io ? std::string{} : "file:" + std::filesystem::absolute(input).string();
+    if (hooks.io) {
+        input_context = avformat_alloc_context();
+        if (!input_context)
+            throw std::bad_alloc();
+        input_context->pb = hooks.io;
+        input_context->flags |= AVFMT_FLAG_CUSTOM_IO;
+        input_context->max_streams = 64;
+        input_context->io_open = [](AVFormatContext*, AVIOContext**, const char*, int, AVDictionary**) {
+            return AVERROR(EPERM);
+        };
+    }
     int status = av_dict_set(&format_options, "protocol_whitelist", "file", 0);
     if (status >= 0) {
-        status = avformat_open_input(&input_context, url.c_str(), nullptr, &format_options);
+        status = avformat_open_input(&input_context, hooks.io ? nullptr : url.c_str(), nullptr, &format_options);
     }
     av_dict_free(&format_options);
     const std::unique_ptr<AVFormatContext, FormatDeleter> format(input_context);
@@ -198,6 +211,9 @@ AnalysisResult analyse_video(const std::filesystem::path& input, AnalysisOptions
         throw std::bad_alloc();
     }
     check(avcodec_parameters_to_context(decoder.get(), stream.codecpar), "Cannot initialize video decoder");
+    decoder->thread_count = hooks.threads;
+    if (hooks.io)
+        decoder->max_pixels = 8192LL * 8192;
     decoder->pkt_timebase = stream.time_base;
     check(avcodec_open2(decoder.get(), codec, nullptr), "Cannot open video decoder");
 
@@ -207,7 +223,7 @@ AnalysisResult analyse_video(const std::filesystem::path& input, AnalysisOptions
     source.container = format->iformat->name;
     source.codec = avcodec_get_name(stream.codecpar->codec_id);
     source.stream_index = stream_index;
-    source.file_size = std::filesystem::file_size(input);
+    source.file_size = hooks.io ? hooks.size : std::filesystem::file_size(input);
     source.time_base = *basis;
     source.nominal_frame_rate = rate(stream.r_frame_rate);
     source.average_frame_rate = rate(stream.avg_frame_rate);
@@ -222,6 +238,9 @@ AnalysisResult analyse_video(const std::filesystem::path& input, AnalysisOptions
         source.reported_frames = stream.nb_frames;
     }
 
+    if (hooks.stream)
+        hooks.stream(*format, source);
+
     Timeline timeline;
     ImageMeasurements images(options.analysis_width);
     const auto receive_frames = [&] {
@@ -234,7 +253,10 @@ AnalysisResult analyse_video(const std::filesystem::path& input, AnalysisOptions
                 set_image_format(source, frame->width, frame->height, frame->format);
             }
             timeline.measure(*frame, measurements, result);
-            images.measure(*frame, measurements);
+            if (hooks.measure_pixels)
+                images.measure(*frame, measurements, hooks.p1_luma);
+            if (hooks.frame)
+                hooks.frame(*frame, measurements);
             result.identical_pairs += measurements.pixel_identical.value_or(false);
             result.frames.push_back(measurements);
             av_frame_unref(frame.get());
@@ -249,6 +271,8 @@ AnalysisResult analyse_video(const std::filesystem::path& input, AnalysisOptions
     };
 
     while ((status = av_read_frame(format.get(), packet.get())) >= 0) {
+        if (hooks.packet)
+            hooks.packet(*packet);
         if (packet->stream_index == stream_index) {
             check(avcodec_send_packet(decoder.get(), packet.get()), "Cannot submit video packet");
             receive_frames();
@@ -265,6 +289,14 @@ AnalysisResult analyse_video(const std::filesystem::path& input, AnalysisOptions
     timeline.finish(result);
     result.elapsed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return result;
+}
+
+AnalysisResult analyse_video(const std::filesystem::path& input, AnalysisOptions options,
+                            const AnalysisProgress& progress)
+{
+    DecodeHooks hooks;
+    hooks.threads = scan_decoder_threads(thread_budget(options.threads));
+    return decode_video(input, options, progress, hooks);
 }
 
 } // namespace cliprepair

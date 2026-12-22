@@ -4,6 +4,8 @@
 #include <cliprepair/version.hpp>
 
 #include "analyse.hpp"
+#include "detect.hpp"
+#include "repair.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -46,8 +48,10 @@ void print_banner(bool color)
 void print_help()
 {
     std::cout << "Usage: cliprepair [--help | --about | --version] [--no-color] [--no-banner]\n"
+                 "       cliprepair analyze INPUT [OPTION VALUE] ...\n"
+                 "       cliprepair repair INPUT --analysis-file PATH --destination PATH [OPTION VALUE] ...\n"
                  "       cliprepair analyse INPUT [--report REPORT.json] [--csv FRAMES.csv]\n"
-                 "                          [--analysis-width PIXELS] [--quiet]\n\n"
+                 "                          [--analysis-width PIXELS] [--threads auto|N] [--quiet]\n\n"
                  "  --help       Show this help\n"
                  "  --about      Show copyright and license information\n"
                  "  --version    Print the version number\n"
@@ -67,6 +71,12 @@ void print_about()
 
 int main(int argc, char* argv[])
 {
+    if (argc > 1 && std::string_view(argv[1]) == "repair") {
+        return repair_command(argc - 2, argv + 2);
+    }
+    if (argc > 1 && std::string_view(argv[1]) == "analyze") {
+        return detect_command(argc - 2, argv + 2);
+    }
     if (argc > 1 && std::string_view(argv[1]) == "analyse") {
         return analyse_command(argc - 2, argv + 2);
     }

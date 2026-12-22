@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "analyse.hpp"
+#include "progress.hpp"
+#include "report_file.hpp"
 
 #include <cliprepair/analysis.hpp>
 
@@ -34,6 +36,7 @@ Options parse_options(int argc, char* argv[])
     }
 
     Options options;
+    bool threads_set = false;
     options.input = argv[0];
     for (int i = 1; i < argc; ++i) {
         const std::string_view argument = argv[i];
@@ -41,13 +44,19 @@ Options parse_options(int argc, char* argv[])
             options.quiet = true;
             continue;
         }
-        if (argument != "--report" && argument != "--csv" && argument != "--analysis-width") {
+        if (argument != "--report" && argument != "--csv" && argument != "--analysis-width" &&
+            argument != "--threads") {
             throw std::invalid_argument("unknown analyse option '" + std::string(argument) + "'. See --help.");
         }
         if (++i == argc || std::string_view(argv[i]).empty() || std::string_view(argv[i]).starts_with("--")) {
             throw std::invalid_argument(std::string(argument) + " requires a value.");
         }
-        if (argument == "--analysis-width") {
+        if (argument == "--threads") {
+            if (threads_set)
+                throw std::invalid_argument("--threads can only be specified once.");
+            options.analysis.threads = cliprepair::cli::parse_threads(argv[i]);
+            threads_set = true;
+        } else if (argument == "--analysis-width") {
             const std::string_view width = argv[i];
             const auto [end, error] = std::from_chars(width.data(), width.data() + width.size(),
                                                       options.analysis.analysis_width);
@@ -64,57 +73,6 @@ Options parse_options(int argc, char* argv[])
     }
     return options;
 }
-
-class ReportFile {
-public:
-    explicit ReportFile(const std::filesystem::path& destination) : destination(destination)
-    {
-        std::error_code error;
-        const auto status = std::filesystem::symlink_status(destination, error);
-        if (status.type() != std::filesystem::file_type::not_found || destination.filename().empty()) {
-            throw std::runtime_error("Report destination already exists or is inaccessible.");
-        }
-        auto name = (destination.parent_path() / ".cliprepair-XXXXXX").string();
-        const int file = mkstemp(name.data());
-        if (file < 0) {
-            throw std::runtime_error("Cannot create a temporary report file.");
-        }
-        close(file);
-        temporary = std::move(name);
-    }
-
-    ReportFile(const ReportFile&) = delete;
-    ReportFile& operator=(const ReportFile&) = delete;
-
-    ~ReportFile()
-    {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-    }
-
-    void write(void (*serialize)(std::ostream&, const cliprepair::AnalysisResult&),
-               const cliprepair::AnalysisResult& analysis) const
-    {
-        std::ofstream output(temporary, std::ios::binary);
-        output.exceptions(std::ios::badbit | std::ios::failbit);
-        serialize(output, analysis);
-        output.close();
-    }
-
-    void publish() const
-    {
-        // A hard link publishes a complete file and fails atomically if the target exists.
-        std::error_code error;
-        std::filesystem::create_hard_link(temporary, destination, error);
-        if (error) {
-            throw std::runtime_error("Cannot publish report at its destination.");
-        }
-    }
-
-private:
-    std::filesystem::path destination;
-    std::filesystem::path temporary;
-};
 
 void print_source(const cliprepair::VideoSource& source)
 {
@@ -149,27 +107,18 @@ public:
         } else if (elapsed && source.duration_seconds) {
             fraction = *elapsed / *source.duration_seconds;
         }
-        if (fraction) {
-            std::cerr << '\r' << std::setw(3) << static_cast<int>(std::clamp(*fraction * 100, 0.0, 100.0))
-                      << "% | " << frames << " frames" << std::flush;
-            last_update = now;
-            progress_shown = true;
-        }
-    }
-
-    void finish()
-    {
-        if (progress_shown) {
-            std::cerr << '\n';
-            progress_shown = false;
-        }
+        cliprepair::ProgressUpdate event{
+            "Analysis / source decode and measurements", std::chrono::duration<double>(now - start).count(),
+            frames, source.reported_frames, fraction};
+        cliprepair::cli::print_progress(event);
+        last_update = now;
     }
 
     bool source_shown = false;
 
 private:
-    std::chrono::steady_clock::time_point last_update = std::chrono::steady_clock::now();
-    bool progress_shown = false;
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    std::chrono::steady_clock::time_point last_update = start;
 };
 
 void print_summary(const cliprepair::AnalysisResult& result)
@@ -202,8 +151,8 @@ int analyse_command(int argc, char* argv[])
 
     TerminalProgress terminal;
     try {
-        std::optional<ReportFile> json;
-        std::optional<ReportFile> csv;
+        std::optional<cliprepair::cli::ReportFile> json;
+        std::optional<cliprepair::cli::ReportFile> csv;
         if (!options.json.empty()) {
             json.emplace(options.json);
         }
@@ -219,12 +168,11 @@ int analyse_command(int argc, char* argv[])
             progress = [&](const auto& source, auto frames, auto elapsed) { terminal.update(source, frames, elapsed); };
         }
         const auto result = cliprepair::analyse_video(options.input, options.analysis, progress);
-        terminal.finish();
         if (json) {
-            json->write(cliprepair::write_json_report, result);
+            json->write([&](auto& out) { cliprepair::write_json_report(out, result); });
         }
         if (csv) {
-            csv->write(cliprepair::write_frame_csv, result);
+            csv->write([&](auto& out) { cliprepair::write_frame_csv(out, result); });
         }
         if (json) {
             json->publish();
@@ -239,11 +187,9 @@ int analyse_command(int argc, char* argv[])
             print_summary(result);
         }
     } catch (const std::filesystem::filesystem_error&) {
-        terminal.finish();
         std::cerr << "cliprepair: cannot access input or report path.\n";
         return 1;
     } catch (const std::exception& error) {
-        terminal.finish();
         std::cerr << "cliprepair: " << error.what() << '\n';
         return 1;
     }

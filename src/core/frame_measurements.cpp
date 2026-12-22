@@ -141,7 +141,61 @@ double mean_luma_difference(const AVFrame& current, const AVFrame& previous)
 
 } // namespace
 
-bool ImageMeasurements::scale_luma(const AVFrame& frame, bool reconfigure)
+void read_active_pixels(const AVFrame& frame, std::vector<std::uint8_t>& pixels,
+                        std::vector<std::uint32_t>& scratch)
+{
+    active_pixels(frame, pixels, scratch);
+}
+
+bool within_native_quantization(const AVFrame& current, const AVFrame& previous)
+{
+    if (current.format != previous.format || current.width != previous.width ||
+        current.height != previous.height || current.width < 1 || current.height < 1)
+        return false;
+    const auto* format = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(current.format));
+    constexpr auto unsupported = AV_PIX_FMT_FLAG_PAL | AV_PIX_FMT_FLAG_BAYER |
+        AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_HWACCEL;
+    if (!format || !format->nb_components || (format->flags & unsupported))
+        return false;
+
+    const std::uint8_t* a[] = {current.data[0], current.data[1], current.data[2], current.data[3]};
+    const std::uint8_t* b[] = {previous.data[0], previous.data[1], previous.data[2], previous.data[3]};
+    std::vector<std::uint16_t> first, second;
+    for (int component = 0; component < format->nb_components; ++component) {
+        const auto& sample = format->comp[component];
+        const int plane = sample.plane;
+        if (sample.depth < 8 || sample.depth > 16 || !a[plane] || !b[plane])
+            return false;
+        const bool chroma = chroma_component(component);
+        const int width = component_extent(current.width, chroma ? format->log2_chroma_w : 0);
+        const int height = component_extent(current.height, chroma ? format->log2_chroma_h : 0);
+        const bool alpha = (format->flags & AV_PIX_FMT_FLAG_ALPHA) && component == format->nb_components - 1;
+        const int maximum = alpha ? 0 : 1;
+        const auto within_limit = [maximum](auto x, auto y) {
+            return std::abs(int(x) - int(y)) <= maximum;
+        };
+        if (sample.depth == 8 && sample.step == 1 && !sample.shift && !sample.offset) {
+            for (int y = 0; y < height; ++y) {
+                const auto* row = a[plane] + std::ptrdiff_t(y) * current.linesize[plane];
+                const auto* other = b[plane] + std::ptrdiff_t(y) * previous.linesize[plane];
+                if (!std::equal(row, row + width, other, within_limit))
+                    return false;
+            }
+        } else {
+            first.resize(width);
+            second.resize(width);
+            for (int y = 0; y < height; ++y) {
+                av_read_image_line2(first.data(), a, current.linesize, format, 0, y, component, width, 0, 2);
+                av_read_image_line2(second.data(), b, previous.linesize, format, 0, y, component, width, 0, 2);
+                if (!std::equal(first.begin(), first.end(), second.begin(), within_limit))
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool LumaRaster::convert(const AVFrame& frame, bool reconfigure, FramePtr& destination)
 {
     const auto format = static_cast<AVPixelFormat>(frame.format);
     if (!sws_isSupportedInput(format)) {
@@ -172,26 +226,26 @@ bool ImageMeasurements::scale_luma(const AVFrame& frame, bool reconfigure)
             }
         }
     }
-    if (!current_luma || current_luma->width != width || current_luma->height != height) {
-        current_luma.reset(av_frame_alloc());
-        if (!current_luma) {
+    if (!destination || destination->width != width || destination->height != height) {
+        destination.reset(av_frame_alloc());
+        if (!destination) {
             throw std::bad_alloc();
         }
-        current_luma->format = AV_PIX_FMT_GRAY8;
-        current_luma->width = width;
-        current_luma->height = height;
-        if (av_frame_get_buffer(current_luma.get(), 32) < 0) {
+        destination->format = AV_PIX_FMT_GRAY8;
+        destination->width = width;
+        destination->height = height;
+        if (av_frame_get_buffer(destination.get(), 32) < 0) {
             throw std::runtime_error("Cannot allocate the luminance analysis image.");
         }
     }
     if (sws_scale(scaler.get(), frame.data, frame.linesize, 0, frame.height,
-                  current_luma->data, current_luma->linesize) != height) {
+                  destination->data, destination->linesize) != height) {
         throw std::runtime_error("Cannot convert a frame to luminance.");
     }
     return true;
 }
 
-void ImageMeasurements::measure(const AVFrame& frame, FrameMeasurements& measurements)
+void ImageMeasurements::measure(const AVFrame& frame, FrameMeasurements& measurements, bool measure_luma)
 {
     const Layout layout{frame.width, frame.height, frame.format};
     const Color color{frame.color_range, frame.colorspace, frame.color_primaries,
@@ -208,16 +262,18 @@ void ImageMeasurements::measure(const AVFrame& frame, FrameMeasurements& measure
             && measurements.checksum == previous_checksum && current_pixels == previous_pixels;
     }
 
-    if (measurements.pixel_identical.value_or(false) && !conversion_changed && previous_luma) {
-        measurements.mean_luma_difference = 0.0;
-    } else if (scale_luma(frame, conversion_changed)) {
-        if (previous_luma && !measurements.image_layout_changed) {
-            measurements.mean_luma_difference = mean_luma_difference(*current_luma, *previous_luma);
+    if (measure_luma) {
+        if (measurements.pixel_identical.value_or(false) && !conversion_changed && previous_luma) {
+            measurements.mean_luma_difference = 0.0;
+        } else if (luma.convert(frame, conversion_changed, current_luma)) {
+            if (previous_luma && !measurements.image_layout_changed) {
+                measurements.mean_luma_difference = mean_luma_difference(*current_luma, *previous_luma);
+            }
+            previous_luma.swap(current_luma);
+        } else {
+            previous_luma.reset();
+            luma.reset();
         }
-        previous_luma.swap(current_luma);
-    } else {
-        previous_luma.reset();
-        scaler.reset();
     }
 
     previous_pixels.swap(current_pixels);

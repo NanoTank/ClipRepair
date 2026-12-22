@@ -3,12 +3,11 @@ Copyright (C) 2026 NanoTank
 
 GPL-3.0-or-later applies to the CLI, static and shared core library, FFmpeg
 integration, source-frame analysis, and their build and test sources. It also
-applies to the planned plugin loader, detection chain, and repair planning and
-execution. See COPYING for the GNU General Public License version 3.
+applies to the plugin loader, Detection Chain, repair planner, command export,
+saved-plan execution, and output audit. See COPYING for the GNU General Public License version 3.
 
-LGPL-3.0-or-later applies to the planned public algorithm plugin API, standalone
-algorithm plugins, plugin SDK, and utilities used exclusively by standalone
-algorithms. See LICENSE for the GNU Lesser General Public License version 3.
+LGPL-3.0-or-later applies to the public algorithm plugin API, standalone algorithm
+plugins, plugin SDK, and utilities used exclusively by standalone algorithms. See LICENSE for the GNU Lesser General Public License version 3.
 
 LGPL components must be usable independently of the GPL ClipRepair components.
 Algorithm plugins communicate through the versioned C ABI.

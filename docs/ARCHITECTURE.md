@@ -10,7 +10,7 @@ Exact matching checks the unscaled active color and alpha data. When CRC-32 chec
 
 ## Detection plugins from P2 onward
 
-Each algorithm is a standalone C++20 plugin with its own implementation file under `algorithms/` and a separate header if needed. A separate CMake target builds its shared object in `plugins/algorithms/` by default, relative to the build or installation directory. The core library and CLI are independent of specific algorithms. Adding a plugin requires neither rebuilding the core library or CLI nor changing other algorithms or the Detection Chain. A plugin can be updated independently by replacing its `.so` file while keeping the plugin API unchanged.
+Each algorithm is a standalone C++20 plugin with its own implementation file under `algorithms/` and a separate header if needed. A separate CMake target builds its shared object in `plugins/algorithms/` beside the CLI executable. Installation preserves that relative layout. The core library and CLI are independent of specific algorithms. Adding a plugin requires neither rebuilding the core library or CLI nor changing other algorithms or the Detection Chain. A plugin can be updated independently by replacing its `.so` file while keeping the plugin API unchanged.
 
 The Linux loader discovers plugins automatically in the designated directory. Additional search paths are configurable. The loader uses `dlopen` and `dlsym` only for plugins in designated or explicitly specified trusted directories. The shared C ABI is publicly documented and versioned. The ABI excludes STL objects and prevents C++ exceptions from crossing the boundary. The documentation defines ownership, lifetime, and release responsibilities for every transfer. The loader checks API compatibility before execution and reports clear diagnostics for incompatible APIs, broken plugins, and duplicate plugin IDs.
 
@@ -29,7 +29,7 @@ The data provider covers these categories.
 - Numerical measurements and measurement arrays
 - Optional future image data and supplementary information
 
-The ClipRepair version, plugin ABI version, algorithm version, and measurement versions are tracked independently. A documented data key retains its type, unit, and semantics for a published version. Changes to that definition require a new version. The host prioritizes backward compatibility and preserves the documented semantics of existing interfaces and measurements. The public ABI excludes internal FFmpeg types. The LGPL plugin API remains fully independent of the GPL core library. The concrete interface must be defined before P2 implementation begins.
+The ClipRepair version, plugin ABI version, algorithm version, and measurement versions are tracked independently. A documented data key retains its type, unit, and semantics for a published version. Changes to that definition require a new version. The host prioritizes backward compatibility and preserves the documented semantics of existing interfaces and measurements. The public ABI excludes internal FFmpeg types. The LGPL plugin API remains fully independent of the GPL core library. The [ABI contract](PLUGIN_ABI.md) defines the implemented version and key layouts.
 
 ## Problem-oriented detection and evidence fusion from P2 onward
 
@@ -80,11 +80,16 @@ Analysis and planning must not modify the source. Show selected problems, propos
 
 Apply only the selected problem groups. Do not optimize resolution, compression, color, or audio merely because another repair requires re-encoding. Preserve unaffected stream content and relevant properties wherever technically possible and disclose unavoidable changes. Audio processing is not currently planned; preserve A/V synchronization and copy audio streams without re-encoding where supported. Preserve additional streams, subtitles, chapters, and metadata where feasible; explain incompatibilities rather than silently discarding them. Compatible selected repairs should eventually be combined into one encoding pass rather than repeatedly encoding the video. Keep the architecture extensible without implementing V2 analysis or future audio groups now.
 
+The Repair Engine must preserve the original A/V presentation offset, including on sources whose video starts at a nonzero timestamp. Derive the offset from the actual decoded video and copied audio packet timelines. If the destination requires a different timestamp origin, apply the same shift to all streams and verify the resulting start offset and end relationship within the documented rounding and frame-boundary tolerances. Reject execution when the selected muxer cannot preserve those relationships.
+
 ## FFmpeg command generation from P2 onward
 
-When the globally consistent cadence is sufficiently reliable and can be corrected safely, ClipRepair generates two complete FFmpeg commands. The first processes a representative sample as close to the middle of the clip as possible, with a default duration of 20 seconds. The second processes the full clip. The CLI displays both commands and can optionally save them as shell scripts. The default output is lossless FFV1 in MKV. The sample omits audio by default. For the full clip, the command preserves synchronization and copies audio unchanged whenever possible.
+When the globally consistent cadence is sufficiently reliable and can be corrected safely, ClipRepair generates two complete FFmpeg commands. The first processes a representative sample as close to the middle of the clip as possible, with a default duration of 20 seconds. The second processes the full clip. The P2 CLI emits a standalone script containing both commands by default and supports selecting either command. The script constructs its filter in a private temporary directory. The default output is lossless FFV1 in MKV. The sample omits audio by default. For the full clip, the command preserves synchronization and copies audio unchanged whenever possible.
 
-The command removes exactly the frames specified by the detection result. For the sample, it maps global frame indices and cadence phases to the sample's local indices. FFmpeg must neither remove any additional frames nor generate new ones. The command excludes interpolation, unjustified changes to the clip duration, and blanket CFR conversion for VFR or incompatible cadence patterns. ClipRepair explicitly reports when it cannot generate a safe command. Interactive execution and complete report import are release requirements for V1; their phase assignment remains open until P2 is accepted.
+The command removes exactly the frames specified by the detection result. For the sample, it maps global frame indices and cadence phases to the sample's local indices. FFmpeg must neither remove any additional frames nor generate new ones. The command excludes interpolation, unjustified changes to the clip duration, and blanket CFR conversion for VFR or incompatible cadence patterns. ClipRepair explicitly reports when it cannot generate a safe command. The V1 [saved-plan repair workflow](REPAIR.md) supplies interactive review, complete report import, and guarded execution independently of standalone P2 export.
+
+The current P2 CLI, evidence report, frame-selection rules, and export limits are
+documented in [Duplicate-frame analysis and command export](DUPLICATE_FRAMES.md).
 
 ## Repair validation
 
@@ -92,8 +97,20 @@ Validate the actual output, not merely the return code of the encoder. Check ret
 
 ## Component licenses
 
-GPL-3.0-or-later applies to the CLI, static and shared core library, FFmpeg integration, and shared source-frame analysis. Future GPL components include the plugin loader, Detection Chain, and repair planning and execution. [GNU GPL v3](../COPYING)
+GPL-3.0-or-later applies to the CLI, static and shared core library, FFmpeg integration, and shared source-frame analysis. The plugin loader, Detection Chain, repair planner and command export also use GPL-3.0-or-later, as will the repair engine. [GNU GPL v3](../COPYING)
 
-LGPL-3.0-or-later applies to the future public algorithm plugin API, standalone algorithm plugins, plugin SDK, and shared helpers needed exclusively by standalone algorithms. These components remain usable independently of GPL components. Algorithm plugins may neither link against the GPL core library nor incorporate GPL-licensed ClipRepair code. The host provides shared analysis data through the versioned C ABI. [GNU LGPL v3](../LICENSE)
+LGPL-3.0-or-later applies to the public algorithm plugin API, standalone algorithm plugins, plugin SDK, and shared helpers needed exclusively by standalone algorithms. These components remain usable independently of GPL components. Algorithm plugins may neither link against the GPL core library nor incorporate GPL-licensed ClipRepair code. The host provides shared analysis data through the versioned C ABI. [GNU LGPL v3](../LICENSE)
 
-P1 uses locally installed shared libraries for libavformat, libavcodec, libavutil, and libswscale. GPL-enabled FFmpeg libraries are permitted for GPL components. Before publishing binaries, review the specific FFmpeg configuration, its third-party libraries, and all other licensing dependencies of the combined build. [FFmpeg licensing information and checklist](https://ffmpeg.org/legal.html)
+P1 and P2 use locally installed shared libraries for libavformat, libavcodec, libavutil, and libswscale. P2 uses OpenSSL libcrypto for SHA-256. The A05 plugin contains a bounded radix-2 FFT and has no external FFT dependency. GPL-enabled FFmpeg libraries are permitted for GPL components. Before publishing binaries, review the specific FFmpeg configuration, its third-party libraries, and all other licensing dependencies of the combined build. [FFmpeg licensing information and checklist](https://ffmpeg.org/legal.html)
+
+## V1 implementation boundaries
+
+The saved analysis reader validates bounded structured data and reconstructs
+selection with the shared planner. It never uses shell or filter text from
+a report. Source verification, review and variant selection, approval
+binding, staged encoding, and actual output audit use separate interfaces.
+Exact-source mode binds the complete source SHA-256. Transfer binds the
+original recipe and separately verified derivative identity and decoded
+timeline. Versioned assisted signatures and an explicit timeline-only
+declaration provide distinct verification levels. See [the V1 workflow](REPAIR.md)
+for the current profiles and limits.

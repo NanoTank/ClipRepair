@@ -16,21 +16,12 @@ The prototype accepts a full sequential A01 CSV starting at source frame zero, d
 4. A short trailing candidate run containing at least two model-retained frames (length at most ceil(3 * period / kept)) can be proposed as possible padding. The conservative draft retains these frames; a separate alternative lists additional removals. Never silently trim a genuine static ending. A short run is not proof of padding, and longer padding is not addressed.
 5. Exact-ratio ambiguity, corrections, unresolved contradictions, or uninformative windows require review. Even an ordinary experimental draft is not executable or authorized. No source-frame identity, frame count, or output timing is inferred from filenames.
 
-## Real-data regression snapshot
+## Reference review
 
-Measured on the uploaded numeric A01 CSVs, not the private source videos. A05 v0.2.0 unchanged. Indices zero-based; counts include frame zero. No reference CSV is read when planning Original3.
-
-| Dataset | A05 model | Draft retained | Draft removed | Status |
-| --- | --- | ---: | ---: | --- |
-| Original | fixed 6:5, phase 3 | 16162 | 3232 | experimental_draft |
-| Original2 | rational-alternating 1001:500, phase 0 | 5398 | 5407 | experimental_draft |
-| Original3 | rational 2400:1001, phase 0 | 4912 | 6863 | review_required |
-| Original4 | unsupported | — | — | no_plan |
-| Repaired excerpt | unsupported | — | — | no_plan |
-
-Original3: preserve frame 1, swap removal of frame 7201 for frame 7200 (difference contrast 69.27), offer terminal alternative removing model-retained frames 11770 and 11773. Alternative retains 4910 and removes 6865. Compared AFTER planning against the previously validated manual FFmpeg selection, the complete keep-index sets are identical (zero mismatches across 11775 decisions). The conservative draft retains two extra frames. Exact historical ratio remains ambiguous in A05, and terminal padding requires external evidence or user review; the reference must not be used by the production planner.
-
-Previously executed user-side reference validation: 4910 index-aligned frame comparisons against Original4 at 25 FPS, 196.4 seconds, mean SSIM 0.997635, minimum 0.992622, median 0.997899, maximum 0.999559. Earlier timestamp-based comparison returned 0.928130 and an output counter of 4911; normalizing both inputs by decoded frame index and using shortest=1 and repeatlast=0 corrected the comparison. The reference scores support correct frame order but do not establish pixel identity. FFV1 was used for the manual test; audio was excluded. The new planner has not encoded any video. In production, validate frame mapping and original/output timestamps separately; index-aligned comparison is not a substitute for timing or audio validation. Verify both input counts independently; shortest comparison alone cannot establish equal lengths.
+The experimental planner reproduced a previously validated frame selection
+as a review-required alternative. Index-aligned review supported frame order.
+Production verification also requires checking source identity, frame counts,
+timestamps, and audio independently. The planner self-tests use synthetic data.
 
 A01 and A05 remain unchanged. Eight planner self-tests exercise off-model natural repeats, unique and ambiguous local swaps, unresolved contradictions, short and long static tails, leading conflict, and no global model. All passed in the development environment. The original eleven A05 self-tests were previously passed on the user's machine. Further real clips, severe compression, static/near-static material, mixed cadences, close competing ratios, and independent reference tests remain necessary. The current planner relies on the provisional A01 candidate threshold and does not resolve general timing irregularities, missing frames, long padding or multiple adjacent deviations. A production C++20 implementation, source authentication, A/V preservation, real adaptive decoding, validation and explicit approval are pending.
 
@@ -40,7 +31,7 @@ Extract the planner files into the existing Algorithm Lab alongside a05.py v0.2.
 
 ```sh
 python3 selftest_planner.py
-python3 repair_planner.py a01-original3-320.csv --input-fps 60000/1001 --output-file repair-plan-original3.json
+python3 repair_planner.py measurements.csv --input-fps 30/1 --output-file repair-plan.json
 ```
 
 The output JSON is a draft, not an executable repair plan. Existing output files are not overwritten. The optional FPS parameter is the input clip rate, not the target rate. Omit it if unknown. All processing is local. No video or measurement CSV is included in the distribution.
